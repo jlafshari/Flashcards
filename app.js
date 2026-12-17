@@ -2017,9 +2017,9 @@ class FlashcardApp {
     setupEventListeners() {
         // Tab switching
         document.querySelectorAll('.tab-button').forEach(button => {
-            button.addEventListener('click', (e) => {
-                const tabName = e.target.dataset.tab;
-                this.switchTab(tabName);
+            button.addEventListener('click', () => {
+                // The button's own tab name: the click may land on its icon instead
+                this.switchTab(button.dataset.tab);
             });
         });
 
@@ -2078,7 +2078,20 @@ class FlashcardApp {
 
         // Account controls
         this.listen('sign-in-btn', 'click', () => this.signIn());
-        this.listen('sign-out-btn', 'click', () => this.signOut());
+        this.listen('sign-out-btn', 'click', () => {
+            this.toggleAccountMenu(false);
+            this.signOut();
+        });
+        this.listen('account-menu-btn', 'click', () => this.toggleAccountMenu());
+        this.listen('family-members-btn', 'click', () => this.toggleAccountMenu(false));
+        // Close the account menu on a click elsewhere or on Escape
+        document.addEventListener('click', (e) => {
+            const bar = document.getElementById('account-bar');
+            if (bar && bar.contains && !bar.contains(e.target)) this.toggleAccountMenu(false);
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') this.toggleAccountMenu(false);
+        });
         this.listen('sync-retry-btn', 'click', () => this.resyncAccount());
 
         // Stats tab controls
@@ -2465,6 +2478,16 @@ class FlashcardApp {
         return this.auth.logout();
     }
 
+    // The account menu in the header. Opens and closes on the button; `open` forces a state.
+    toggleAccountMenu(open) {
+        const menu = document.getElementById('account-menu');
+        const button = document.getElementById('account-menu-btn');
+        if (!menu || !button) return;
+        const isOpen = open === undefined ? menu.hidden : open;
+        menu.hidden = !isOpen;
+        button.setAttribute('aria-expanded', String(isOpen));
+    }
+
     updateAccountBar() {
         const bar = document.getElementById('account-bar');
         if (!bar || !bar.style) return;
@@ -2507,6 +2530,22 @@ class FlashcardApp {
         if (statusElement && statusElement.classList) {
             statusElement.classList.toggle('offline', status.state === 'offline');
         }
+        if (statusElement && statusElement.dataset) {
+            statusElement.dataset.state = status.state;
+        }
+        // The header shows the same status in short form on desktop, and the dot colour
+        // on the account button comes from data-sync on the bar
+        const headerLabels = {
+            local: this.account ? '' : 'Saved on this device',
+            connecting: 'Connecting…',
+            syncing: 'Saving…',
+            synced: 'All changes saved',
+            offline: 'Offline'
+        };
+        setText('header-saved', headerLabels[status.state] || '');
+        const headerSaved = document.getElementById('header-saved');
+        if (headerSaved && headerSaved.dataset) headerSaved.dataset.state = status.state;
+        if (bar.dataset) bar.dataset.sync = status.state;
         // Pending changes are normal while a sync is in flight; only warn once one has failed
         show('sync-banner', status.state === 'offline');
     }
