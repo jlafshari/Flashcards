@@ -1,3 +1,27 @@
+/* Palette and shape. Every colour and corner radius in this file comes from these. */
+:root {
+    --bg: #FBF7F2;
+    --surface: #FFFFFF;
+    --surface-muted: #F4EFE8;
+    --text: #1F2A37;
+    --muted: #5B6472;
+    --line: #EEE7DD;          /* dividers and card edges */
+    --border: #CFC5B6;        /* control borders: inputs, buttons, chips */
+    --accent: #0F766E;
+    --accent-hover: #115E59;
+    --accent-soft: #E6F4F1;
+    --orange: #C2410C;
+    --danger: #B91C1C;
+    --saved: #166534;
+    --saved-dot: #16A34A;
+    --focus: #2563EB;
+    --radius-sm: 12px;
+    --radius-md: 16px;
+    --radius-lg: 24px;
+    --font-display: 'Nunito', system-ui, sans-serif;
+    --font-body: 'Nunito Sans', system-ui, sans-serif;
+}
+
 * {
     margin: 0;
     padding: 0;
@@ -5,58 +29,105 @@
 }
 
 body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    font-family: var(--font-body);
+    background: var(--bg);
     min-height: 100vh;
-    padding: 20px;
-    color: #333;
+    color: var(--text);
+}
+
+h1, h2, h3 {
+    font-family: var(--font-display);
+}
+
+/* A visible focus ring on everything, for keyboard users */
+:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
 }
 
 .container {
     max-width: 800px;
     margin: 0 auto;
-    background: white;
-    border-radius: 20px;
-    padding: 40px;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    padding: 24px 20px 40px;
 }
 
-/* Tabs */
-.tabs {
+/* Header: app name, the tabs (centred on desktop) and the account on the right */
+.app-header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+}
+
+.app-header-inner {
+    max-width: 1200px;
+    margin: 0 auto;
+    height: 72px;
+    padding: 0 24px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 16px;
+}
+
+.brand {
     display: flex;
     align-items: center;
-    gap: 5px;
-    margin-bottom: 20px;
-    border-bottom: 2px solid #e0e0e0;
+    gap: 10px;
+    min-width: 0;
 }
 
-.tabs h1 {
-    font-size: 1.8em;
-    color: #667eea;
-    margin: 0;
-    margin-right: auto;
-    padding-right: 20px;
+.brand-icon {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    color: var(--accent);
+}
+
+.brand-name {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 22px;
+    color: var(--text);
+    white-space: nowrap;
+}
+
+/* Tabs: centred pills on desktop, a bottom tab bar on phones (see the media query below) */
+.tabs {
+    display: flex;
+    justify-content: center;
+    gap: 4px;
 }
 
 .tab-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 18px;
     background: none;
     border: none;
-    padding: 10px 20px;
-    font-size: 0.9em;
+    border-radius: 22px;
     cursor: pointer;
-    color: #666;
-    border-bottom: 3px solid transparent;
-    transition: all 0.3s;
-    font-weight: 500;
+    color: var(--muted);
+    font-family: var(--font-body);
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background 0.2s, color 0.2s;
 }
 
 .tab-button:hover {
-    color: #667eea;
+    color: var(--accent-hover);
 }
 
 .tab-button.active {
-    color: #667eea;
-    border-bottom-color: #667eea;
+    background: var(--accent-soft);
+    color: var(--accent-hover);
+    font-weight: 700;
+}
+
+.tab-icon {
+    display: none;
 }
 
 .tab-content {
@@ -74,8 +145,8 @@ body {
     gap: 30px;
     margin-bottom: 20px;
     padding: 15px;
-    background: #f8f9fa;
-    border-radius: 10px;
+    background: var(--surface-muted);
+    border-radius: 16px;
 }
 
 .stat-item {
@@ -84,7 +155,7 @@ body {
 
 .stat-label {
     display: block;
-    color: #666;
+    color: var(--muted);
     font-size: 0.85em;
     margin-bottom: 3px;
 }
@@ -93,14 +164,14 @@ body {
     display: block;
     font-size: 1.5em;
     font-weight: bold;
-    color: #667eea;
+    color: var(--accent);
 }
 
 /* Study Options Container */
 .study-options {
-    background: #f8f9fa;
+    background: var(--surface-muted);
     padding: 15px;
-    border-radius: 10px;
+    border-radius: 16px;
     margin-bottom: 20px;
     display: flex;
     flex-direction: row;
@@ -121,7 +192,7 @@ body {
 
 .category-filter-inline h3 {
     font-size: 0.9em;
-    color: #667eea;
+    color: var(--accent);
     margin: 0;
     font-weight: 600;
     white-space: nowrap;
@@ -139,16 +210,16 @@ body {
     align-items: center;
     padding: 6px 12px;
     background: white;
-    border: 2px solid #e0e0e0;
-    border-radius: 6px;
+    border: 2px solid var(--border);
+    border-radius: 12px;
     cursor: pointer;
     transition: all 0.3s;
     user-select: none;
 }
 
 .category-checkbox:hover {
-    border-color: #667eea;
-    background: #f0f4ff;
+    border-color: var(--accent);
+    background: var(--accent-soft);
 }
 
 .category-checkbox input[type="checkbox"] {
@@ -160,7 +231,7 @@ body {
 
 .category-checkbox span {
     font-size: 0.85em;
-    color: #333;
+    color: var(--text);
     font-weight: 500;
 }
 
@@ -168,7 +239,7 @@ body {
 .message {
     text-align: center;
     padding: 60px 20px;
-    color: #666;
+    color: var(--muted);
     font-size: 1.2em;
 }
 
@@ -187,24 +258,24 @@ body {
 
 .direction-btn {
     padding: 6px 14px;
-    border: 2px solid #e0e0e0;
+    border: 2px solid var(--border);
     background: white;
-    border-radius: 6px;
+    border-radius: 12px;
     cursor: pointer;
     transition: all 0.3s;
     font-weight: 500;
-    color: #333;
+    color: var(--text);
     font-size: 0.85em;
 }
 
 .direction-btn:hover {
-    border-color: #667eea;
-    color: #667eea;
+    border-color: var(--accent);
+    color: var(--accent);
 }
 
 .direction-btn.active {
-    background: #667eea;
-    border-color: #667eea;
+    background: var(--accent);
+    border-color: var(--accent);
     color: white;
 }
 
@@ -221,16 +292,16 @@ body {
     align-items: center;
     padding: 6px 12px;
     background: white;
-    border: 2px solid #e0e0e0;
-    border-radius: 6px;
+    border: 2px solid var(--border);
+    border-radius: 12px;
     cursor: pointer;
     transition: all 0.3s;
     user-select: none;
 }
 
 .session-option-checkbox:hover {
-    border-color: #667eea;
-    background: #f0f4ff;
+    border-color: var(--accent);
+    background: var(--accent-soft);
 }
 
 .session-option-checkbox input[type="checkbox"] {
@@ -242,7 +313,7 @@ body {
 
 .session-option-checkbox span {
     font-size: 0.85em;
-    color: #333;
+    color: var(--text);
     font-weight: 500;
 }
 
@@ -252,28 +323,27 @@ body {
     gap: 8px;
     padding: 6px 12px;
     background: white;
-    border: 2px solid #e0e0e0;
-    border-radius: 6px;
+    border: 2px solid var(--border);
+    border-radius: 12px;
 }
 
 .session-option-input span {
     font-size: 0.85em;
-    color: #333;
+    color: var(--text);
     font-weight: 500;
 }
 
 .session-option-input input[type="number"] {
     width: 60px;
     padding: 4px 8px;
-    border: 1px solid #ccc;
+    border: 1px solid var(--border);
     border-radius: 4px;
     font-size: 0.85em;
     text-align: center;
 }
 
 .session-option-input input[type="number"]:focus {
-    outline: none;
-    border-color: #667eea;
+    border-color: var(--accent);
 }
 
 .flashcard {
@@ -312,17 +382,17 @@ body {
     justify-content: center;
     align-items: center;
     padding: 40px;
-    border-radius: 15px;
+    border-radius: 24px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
 }
 
 .card-front {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: var(--accent);
     color: white;
 }
 
 .card-back {
-    background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+    background: var(--accent-hover);
     color: white;
     transform: rotateY(180deg);
 }
@@ -352,7 +422,7 @@ body {
 }
 
 .card-position {
-    color: #666;
+    color: var(--muted);
     font-weight: 500;
     min-width: 60px;
     text-align: center;
@@ -363,30 +433,30 @@ body {
     padding: 15px 30px;
     font-size: 1em;
     border: none;
-    border-radius: 8px;
+    border-radius: 12px;
     cursor: pointer;
     transition: all 0.3s;
     font-weight: 600;
 }
 
 .btn-primary {
-    background: #667eea;
+    background: var(--accent);
     color: white;
 }
 
 .btn-primary:hover {
-    background: #5568d3;
+    background: var(--accent-hover);
     transform: translateY(-2px);
-    box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+    box-shadow: 0 5px 15px rgba(15, 118, 110, 0.4);
 }
 
 .btn-secondary {
-    background: #e0e0e0;
-    color: #333;
+    background: var(--border);
+    color: var(--text);
 }
 
 .btn-secondary:hover {
-    background: #d0d0d0;
+    background: var(--border);
 }
 
 .btn-secondary:disabled {
@@ -395,25 +465,25 @@ body {
 }
 
 .btn-danger {
-    background: #f5576c;
+    background: var(--danger);
     color: white;
     padding: 8px 16px;
     font-size: 0.9em;
 }
 
 .btn-danger:hover {
-    background: #e04455;
+    background: #991B1B;
 }
 
 .btn-edit {
-    background: #667eea;
+    background: var(--accent);
     color: white;
     padding: 8px 16px;
     font-size: 0.9em;
 }
 
 .btn-edit:hover {
-    background: #5568d3;
+    background: var(--accent-hover);
 }
 
 .btn-save {
@@ -428,7 +498,7 @@ body {
 }
 
 .btn-cancel {
-    background: #999;
+    background: var(--muted);
     color: white;
     padding: 8px 16px;
     font-size: 0.9em;
@@ -563,19 +633,19 @@ body {
 
 /* Session Buttons */
 .btn-start-session {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: var(--accent);
     color: white;
     padding: 20px 40px;
     font-size: 1.2em;
     display: block;
     margin: 30px auto;
     width: fit-content;
-    box-shadow: 0 8px 20px rgba(102, 126, 234, 0.3);
+    box-shadow: 0 8px 20px rgba(15, 118, 110, 0.3);
 }
 
 .btn-start-session:hover {
     transform: translateY(-3px);
-    box-shadow: 0 12px 30px rgba(102, 126, 234, 0.4);
+    box-shadow: 0 12px 30px rgba(15, 118, 110, 0.4);
 }
 
 .btn-end-session {
@@ -595,15 +665,15 @@ body {
 
 /* Import/Export Section */
 .import-export-section {
-    background: #f8f9fa;
+    background: var(--surface-muted);
     padding: 15px;
-    border-radius: 10px;
+    border-radius: 16px;
     margin-bottom: 20px;
 }
 
 .import-export-section h2 {
     margin-bottom: 15px;
-    color: #667eea;
+    color: var(--accent);
 }
 
 .import-export-buttons {
@@ -619,28 +689,28 @@ body {
 
 /* Manage Category Filter */
 .manage-category-filter {
-    background: #f8f9fa;
+    background: var(--surface-muted);
     padding: 15px;
-    border-radius: 10px;
+    border-radius: 16px;
     margin-bottom: 20px;
 }
 
 .manage-category-filter h2 {
     margin-bottom: 15px;
-    color: #667eea;
+    color: var(--accent);
 }
 
 /* Form */
 .add-card-form {
-    background: #f8f9fa;
+    background: var(--surface-muted);
     padding: 15px;
-    border-radius: 10px;
+    border-radius: 16px;
     margin-bottom: 20px;
 }
 
 .add-card-form h2 {
     margin-bottom: 15px;
-    color: #667eea;
+    color: var(--accent);
 }
 
 .form-group {
@@ -650,7 +720,7 @@ body {
 .form-group label {
     display: block;
     margin-bottom: 8px;
-    color: #333;
+    color: var(--text);
     font-weight: 500;
 }
 
@@ -658,14 +728,13 @@ body {
     width: 100%;
     padding: 12px;
     font-size: 1em;
-    border: 2px solid #e0e0e0;
-    border-radius: 8px;
+    border: 2px solid var(--border);
+    border-radius: 12px;
     transition: border-color 0.3s;
 }
 
 .form-group input:focus {
-    outline: none;
-    border-color: #667eea;
+    border-color: var(--accent);
 }
 
 .form-group-inline {
@@ -678,15 +747,14 @@ body {
     flex: 1;
     padding: 12px;
     font-size: 1em;
-    border: 2px solid #e0e0e0;
-    border-radius: 8px;
+    border: 2px solid var(--border);
+    border-radius: 12px;
     transition: border-color 0.3s;
     min-width: 0;
 }
 
 .form-group-inline input:focus {
-    outline: none;
-    border-color: #667eea;
+    border-color: var(--accent);
 }
 
 .form-group-inline .btn {
@@ -697,7 +765,7 @@ body {
 /* Card List */
 .card-list h2 {
     margin-bottom: 15px;
-    color: #667eea;
+    color: var(--accent);
 }
 
 #cards-list {
@@ -707,22 +775,22 @@ body {
 }
 
 .card-item {
-    background: #f8f9fa;
+    background: var(--surface-muted);
     padding: 20px;
-    border-radius: 8px;
+    border-radius: 12px;
     display: flex;
     justify-content: space-between;
     align-items: center;
 }
 
 .card-item-buried {
-    background: #e8e8e8;
+    background: var(--line);
 }
 
 .card-item-buried .card-item-content {
     opacity: 0.5; /* Apply opacity to content only, not buttons */
     text-decoration: line-through;
-    color: #888;
+    color: var(--muted);
 }
 
 .card-item-content {
@@ -731,16 +799,16 @@ body {
 
 .card-item-front {
     font-weight: bold;
-    color: #667eea;
+    color: var(--accent);
     margin-bottom: 5px;
 }
 
 .card-item-back {
-    color: #666;
+    color: var(--muted);
 }
 
 .card-item-category {
-    color: #999;
+    color: var(--muted);
     font-size: 0.85em;
     margin-top: 5px;
     font-style: italic;
@@ -766,14 +834,13 @@ body {
 
 .card-item-edit-form input {
     padding: 8px 12px;
-    border: 2px solid #e0e0e0;
-    border-radius: 6px;
+    border: 2px solid var(--border);
+    border-radius: 12px;
     font-size: 1em;
 }
 
 .card-item-edit-form input:focus {
-    outline: none;
-    border-color: #667eea;
+    border-color: var(--accent);
 }
 
 .card-item-edit-actions {
@@ -783,24 +850,72 @@ body {
 
 @media (max-width: 600px) {
     .container {
-        padding: 20px;
+        padding: 16px 16px calc(96px + env(safe-area-inset-bottom));
     }
 
+    .app-header-inner {
+        grid-template-columns: minmax(0, 1fr) auto;
+        height: 64px;
+        padding: 0 16px;
+    }
+
+    .brand-name {
+        font-size: 20px;
+    }
+
+    /* The tabs move to a bar fixed to the bottom of the phone screen */
     .tabs {
-        flex-wrap: wrap;
-    }
-
-    .tabs h1 {
-        font-size: 1.5em;
-        margin-right: 0;
-        flex-basis: 100%;
-        padding-right: 0;
-        margin-bottom: 5px;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 10;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0;
+        padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+        background: var(--surface);
+        border-top: 1px solid var(--line);
     }
 
     .tab-button {
-        flex: 1;
-        padding: 10px 8px;
+        flex-direction: column;
+        gap: 2px;
+        min-height: 56px;
+        padding: 6px 4px;
+        border-radius: var(--radius-sm);
+        font-size: 13px;
+    }
+
+    .tab-button.active {
+        background: none;
+        color: var(--accent-hover);
+    }
+
+    .tab-button.active .tab-icon {
+        background: var(--accent-soft);
+    }
+
+    .tab-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 48px;
+        height: 28px;
+        border-radius: 14px;
+    }
+
+    .tab-icon svg {
+        width: 22px;
+        height: 22px;
+    }
+
+    /* Controls keep a finger-sized target on phones */
+    button,
+    select,
+    input[type="text"],
+    input[type="number"] {
+        min-height: 44px;
     }
 
     .card-text {
@@ -859,30 +974,192 @@ body {
     }
 }
 
-/* Account bar */
+/* Account: lives in the header. Shown only when config.js points at the account API. */
 .account-bar {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin: -8px 0 16px;
-    color: #666;
-    font-size: 0.9em;
+    gap: 12px;
+    min-width: 0;
+    position: relative;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.header-saved {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.header-saved[data-state="synced"] {
+    color: var(--saved);
+}
+
+/* The header has no room for the status text in a narrow window; the account menu still shows it */
+@media (max-width: 1140px) {
+    .header-saved {
+        display: none;
+    }
+}
+
+.account-bar > * {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.account-menu-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 12px 0 6px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    color: var(--text);
+    cursor: pointer;
+    font-family: var(--font-body);
+}
+
+.account-avatar {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.account-avatar svg {
+    width: 18px;
+    height: 18px;
+}
+
+.account-label {
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.account-chevron {
+    width: 14px;
+    height: 14px;
+    color: var(--muted);
+}
+
+/* Sync dot: green when saved, amber while working, red when offline */
+.sync-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+    background: #9CA3AF;
+    flex-shrink: 0;
+}
+
+.account-avatar .sync-dot {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    border: 2px solid var(--surface);
+}
+
+.account-bar[data-sync="synced"] .sync-dot { background: var(--saved-dot); }
+.account-bar[data-sync="connecting"] .sync-dot,
+.account-bar[data-sync="syncing"] .sync-dot { background: #D97706; }
+.account-bar[data-sync="offline"] .sync-dot { background: var(--danger); }
+
+.account-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 272px;
+    max-width: calc(100vw - 32px);
+    background: var(--surface);
+    border-radius: var(--radius-md);
+    box-shadow: 0 12px 32px rgba(31, 42, 55, 0.18);
+    padding: 8px;
+    z-index: 20;
+}
+
+.account-menu[hidden] {
+    display: none;
+}
+
+.account-menu-head {
+    padding: 12px 12px 10px;
+}
+
+.account-menu-title {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 15px;
+    color: var(--text);
 }
 
 .account-name {
-    font-weight: 500;
-    color: #333;
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 2px;
+    overflow-wrap: anywhere;
+}
+
+.account-menu-divider {
+    height: 1px;
+    background: var(--line);
+    margin: 0 4px;
+}
+
+.account-menu-sync {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
 }
 
 .sync-status {
-    color: #888;
-    margin-right: auto;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
 }
 
+.sync-status[data-state="synced"] {
+    color: var(--saved);
+}
+
+.sync-status[data-state="offline"],
 .sync-status.offline {
-    color: #c0392b;
+    color: var(--danger);
+}
+
+.account-menu-item {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    text-align: left;
+    background: none;
+    border: none;
+    border-radius: 12px;
+    font-family: var(--font-body);
+    font-size: 15px;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.account-menu-item:hover {
+    background: var(--surface-muted);
 }
 
 .sync-banner {
@@ -893,7 +1170,7 @@ body {
     flex-wrap: wrap;
     background: #fff4e5;
     border: 1px solid #f5c26b;
-    border-radius: 8px;
+    border-radius: 12px;
     padding: 10px 14px;
     margin-bottom: 16px;
     color: #7a4b00;
@@ -913,29 +1190,28 @@ body {
     justify-content: flex-end;
     gap: 8px;
     margin-bottom: 15px;
-    color: #666;
+    color: var(--muted);
     font-size: 0.9em;
 }
 
 .study-user-bar select {
     padding: 6px 10px;
-    border: 2px solid #e0e0e0;
-    border-radius: 6px;
+    border: 2px solid var(--border);
+    border-radius: 12px;
     background: white;
-    color: #333;
+    color: var(--text);
     font-size: 0.95em;
     font-family: inherit;
     cursor: pointer;
 }
 
 .study-user-bar select:focus {
-    outline: none;
-    border-color: #667eea;
+    border-color: var(--accent);
 }
 
 .study-user-bar select:disabled {
-    background: #f1f1f1;
-    color: #666;
+    background: var(--surface-muted);
+    color: var(--muted);
     cursor: not-allowed;
 }
 
@@ -947,43 +1223,42 @@ body {
 
 .new-user-form input[type="text"] {
     padding: 6px 10px;
-    border: 2px solid #667eea;
-    border-radius: 6px;
+    border: 2px solid var(--accent);
+    border-radius: 12px;
     font-size: 0.95em;
     font-family: inherit;
     width: 140px;
 }
 
 .new-user-form input[type="text"]:focus {
-    outline: none;
 }
 
 .new-user-btn {
     padding: 6px 12px;
-    border: 2px solid #e0e0e0;
+    border: 2px solid var(--border);
     background: white;
-    border-radius: 6px;
+    border-radius: 12px;
     cursor: pointer;
     font-size: 0.85em;
     font-family: inherit;
     font-weight: 500;
-    color: #333;
+    color: var(--text);
     transition: all 0.3s;
 }
 
 .new-user-btn:hover {
-    border-color: #667eea;
-    color: #667eea;
+    border-color: var(--accent);
+    color: var(--accent);
 }
 
 .new-user-btn.primary {
-    background: #667eea;
-    border-color: #667eea;
+    background: var(--accent);
+    border-color: var(--accent);
     color: white;
 }
 
 .new-user-btn.primary:hover {
-    background: #5568d3;
+    background: var(--accent-hover);
     color: white;
 }
 
@@ -994,9 +1269,9 @@ body {
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 15px;
-    background: #f8f9fa;
+    background: var(--surface-muted);
     padding: 15px;
-    border-radius: 10px;
+    border-radius: 16px;
     margin-bottom: 20px;
 }
 
@@ -1007,25 +1282,25 @@ body {
 
 .range-btn {
     padding: 6px 14px;
-    border: 2px solid #e0e0e0;
+    border: 2px solid var(--border);
     background: white;
-    border-radius: 6px;
+    border-radius: 12px;
     cursor: pointer;
     transition: all 0.3s;
     font-weight: 500;
-    color: #333;
+    color: var(--text);
     font-size: 0.85em;
     font-family: inherit;
 }
 
 .range-btn:hover {
-    border-color: #667eea;
-    color: #667eea;
+    border-color: var(--accent);
+    color: var(--accent);
 }
 
 .range-btn.active {
-    background: #667eea;
-    border-color: #667eea;
+    background: var(--accent);
+    border-color: var(--accent);
     color: white;
 }
 
@@ -1033,24 +1308,23 @@ body {
     display: flex;
     align-items: center;
     gap: 8px;
-    color: #666;
+    color: var(--muted);
     font-size: 0.9em;
 }
 
 .stats-user-filter select {
     padding: 6px 10px;
-    border: 2px solid #e0e0e0;
-    border-radius: 6px;
+    border: 2px solid var(--border);
+    border-radius: 12px;
     background: white;
-    color: #333;
+    color: var(--text);
     font-size: 0.95em;
     font-family: inherit;
     cursor: pointer;
 }
 
 .stats-user-filter select:focus {
-    outline: none;
-    border-color: #667eea;
+    border-color: var(--accent);
 }
 
 .stats-summary {
@@ -1061,8 +1335,8 @@ body {
 }
 
 .stat-tile {
-    background: #f8f9fa;
-    border-radius: 10px;
+    background: var(--surface-muted);
+    border-radius: 16px;
     padding: 15px;
     text-align: center;
 }
@@ -1071,12 +1345,12 @@ body {
     display: block;
     font-size: 1.4em;
     font-weight: bold;
-    color: #667eea;
+    color: var(--accent);
 }
 
 .stat-tile-label {
     display: block;
-    color: #666;
+    color: var(--muted);
     font-size: 0.85em;
     margin-top: 4px;
 }
@@ -1087,7 +1361,7 @@ body {
 
 .stats-section h2 {
     font-size: 1.1em;
-    color: #333;
+    color: var(--text);
     margin-bottom: 12px;
 }
 
@@ -1097,8 +1371,8 @@ body {
     gap: 4px;
     height: 180px;
     padding: 10px;
-    background: #f8f9fa;
-    border-radius: 10px;
+    background: var(--surface-muted);
+    border-radius: 16px;
 }
 
 .chart-day {
@@ -1121,13 +1395,13 @@ body {
 .chart-bar {
     width: 70%;
     min-height: 2px;
-    background: #667eea;
+    background: var(--accent);
     border-radius: 4px 4px 0 0;
     transition: height 0.3s;
 }
 
 .chart-bar.empty {
-    background: #e0e0e0;
+    background: var(--border);
 }
 
 .chart-label {
@@ -1137,7 +1411,7 @@ body {
     height: 1.2em;
     line-height: 1.2em;
     flex: none;
-    color: #666;
+    color: var(--muted);
     white-space: nowrap;
     /* Only every fifth day is labelled on a long range, so a label may spill over its
        empty neighbours rather than being cut off */
@@ -1145,8 +1419,8 @@ body {
 }
 
 .stats-user-table {
-    background: #f8f9fa;
-    border-radius: 10px;
+    background: var(--surface-muted);
+    border-radius: 16px;
     padding: 5px 15px;
 }
 
@@ -1155,7 +1429,7 @@ body {
     align-items: baseline;
     gap: 12px;
     padding: 10px 0;
-    border-bottom: 1px solid #e8e8e8;
+    border-bottom: 1px solid var(--line);
 }
 
 .user-row:last-child {
@@ -1163,30 +1437,30 @@ body {
 }
 
 .user-row.selected .user-name {
-    color: #667eea;
+    color: var(--accent);
 }
 
 .user-name {
     flex: 1;
     font-weight: 600;
-    color: #333;
+    color: var(--text);
     overflow-wrap: anywhere;
 }
 
 .user-time {
     font-weight: bold;
-    color: #667eea;
+    color: var(--accent);
 }
 
 .user-meta {
-    color: #666;
+    color: var(--muted);
     font-size: 0.85em;
     min-width: 150px;
     text-align: right;
 }
 
 .stats-no-data {
-    color: #666;
+    color: var(--muted);
     padding: 10px 0;
 }
 
@@ -1196,13 +1470,21 @@ body {
         justify-content: flex-start;
     }
 
-    .account-bar {
-        justify-content: flex-start;
+    /* Phones: the account is a round button, and the status text moves into its menu */
+    .header-saved,
+    .account-label,
+    .account-chevron {
+        display: none;
     }
 
-    .sync-status {
-        flex-basis: 100%;
-        margin-right: 0;
+    .account-menu-btn {
+        width: 44px;
+        padding: 0;
+        justify-content: center;
+    }
+
+    .account-avatar .sync-dot {
+        border-color: var(--bg);
     }
 
     .new-user-form {
