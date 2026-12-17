@@ -108,6 +108,44 @@ This project includes comprehensive testing tools to ensure quality:
 
 For complete testing instructions, see [TESTING.md](TESTING.md).
 
+## Deploying
+
+Deploys are automated with GitHub Actions: merging to `main` is the deploy. First-time setup
+(Atlas, Auth0, Cloudflare, repository secrets) is in [api/README.md](../api/README.md).
+
+### Shipping a new feature
+
+1. **Branch and test locally.**
+   ```bash
+   git switch -c my-feature
+   node test/run_all.js          # frontend tests
+   cd api && npm test            # only if you touched api/
+   ```
+2. **Open a pull request.** Both workflows run their tests on the PR but do not deploy. Wait
+   for green.
+3. **Merge to `main`.**
+   - Frontend ([deploy.yml](../.github/workflows/deploy.yml)): tests run again, then the site is
+     published to GitHub Pages (usually a minute or two).
+   - API ([api-deploy.yml](../.github/workflows/api-deploy.yml)): runs only if the merge touched
+     `api/**`; tests, a dry-run bundle, then `wrangler deploy` to Cloudflare Workers.
+4. **Verify.** Watch the run in the Actions tab (or `gh run watch`), hard-refresh the live site,
+   and for API changes check `curl https://flashcards-api.<your-subdomain>.workers.dev/health`.
+
+### Gotchas
+
+- **New frontend files do not ship by default.** The deploy copies only `index.html app.js
+  styles.css config.js` into `_site/`. If the page needs another file (image, script), add it to
+  the "Stage site files" `cp` line in `deploy.yml`. Keeping new code inside `app.js` avoids this.
+- **Frontend and API deploy in parallel.** For a feature that changes both, make the API change
+  backward-compatible, or merge the API part first as its own PR.
+- **Secrets and config are not deployed.** Worker secrets such as `MONGODB_URI` are set once with
+  `npx wrangler secret put <NAME>`; a new Worker secret must be set the same way. Public values
+  go in `config.js`.
+- **Redeploy without a code change:** "Run workflow" on either workflow in the Actions tab. For an
+  emergency API deploy, run `cd api && npx wrangler deploy`.
+- **Roll back:** revert the merge commit on `main` and push; that triggers a fresh deploy of the
+  previous code.
+
 ## Browser Compatibility
 
 Works in all modern browsers:
