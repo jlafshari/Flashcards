@@ -34,19 +34,28 @@ JSON. The caller is identified by the token's `sub`; every query is scoped to it
 |---|---|---|---|
 | GET | `/health` | | `{ok: true}` (no auth) |
 | GET | `/me` | | `{sub, email, name, createdAt, migratedFromLocalAt}`; creates the user on first call |
-| GET | `/bootstrap` | | `{cards, studySessions, preferences}` for app start-up |
+| GET | `/bootstrap` | | `{cards, studySessions, preferences, people}` for app start-up |
 | POST | `/cards` | `{clientId, bulgarian, english, category?, createdAt?, buried?}` | 201 card; 409 if `clientId` exists |
 | PATCH | `/cards/:clientId` | any of `bulgarian, english, category, buried` | card; 404 if not the caller's |
 | DELETE | `/cards/:clientId` | | 204; 404 if not the caller's |
 | POST | `/cards/bulk` | `{cards: [...], replace?: boolean}` | `{added, cards}`; merge skips existing ids, replace swaps the deck |
-| POST | `/sessions` | `{clientId, date: "YYYY-MM-DD", startedAt?, seconds, cards?}` | 201 session; same `clientId` is stored once |
+| POST | `/sessions` | `{clientId, user?, date: "YYYY-MM-DD", startedAt?, seconds, cards?}` | 201 session; same `clientId` is stored once; no `user` means Guest |
+| PUT | `/people` | `{people: ["Maria", ...]}` | `{people}`; replaces the account's list (Guest is built in, so it is never listed) |
+| POST | `/people/rename` | `{from, to}` | `{people}`; renames in the list and on that person's sessions in one step; 404 unknown person, 409 name taken, 400 for Guest |
 | PUT | `/preferences` | `{studyDirection?, activeCategories?, shuffleEnabled?, cardLimit?, statsRangeDays?}` | the stored preferences, defaults filled in |
-| POST | `/migrate` | `{cards?, studySessions?, preferences?}` from localStorage | `{cards, studySessions, preferences, imported}`; idempotent |
+| POST | `/migrate` | `{cards?, studySessions?, people?, preferences?}` from localStorage | `{cards, studySessions, preferences, people, imported}`; idempotent |
 
 Shapes match the browser app: a card's `clientId` is the app's numeric `id`, a session's
 `clientId` is its string `id`. `id` is accepted as an alias on input. Bodies over 1 MB are
 refused (413); bulk lists are capped at 10,000 entries; text fields at 500 characters.
 Validation failures are `400 {error}`.
+
+People: one account holds several family members. Each session records who studied in `user`
+(sessions saved without one, or before this existed, read back as `Guest`). Names are trimmed,
+non-empty, at most 100 characters and unique ignoring case; the list holds at most 50. Removing
+someone is a `PUT /people` without them: their sessions keep their name and still count towards
+Everyone. The list lives in the `people` collection, one document per account; `/people/rename`
+updates it and the sessions in a single transaction.
 
 Sessions older than 365 days are pruned on `/bootstrap`, matching the app's retention.
 

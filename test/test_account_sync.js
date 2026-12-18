@@ -75,7 +75,7 @@ await test('each card, session and preference change becomes one request with th
     assertEquals(calls[2].body, undefined, 'DELETE has no body');
     assertEquals(calls[3].body, { cards: [apiCard] }, 'merge import is a bulk add');
     assertEquals(calls[4].body, { cards: [apiCard], replace: true }, 'replace import replaces');
-    assertEquals(calls[5].body, { clientId: 's-1', date: '2026-11-03', startedAt: '2026-11-03T10:00:00.000Z', seconds: 90, cards: 4 }, 'session without the local user name');
+    assertEquals(calls[5].body, { clientId: 's-1', user: 'alice', date: '2026-11-03', startedAt: '2026-11-03T10:00:00.000Z', seconds: 90, cards: 4 }, 'session says who studied');
     assertEquals(calls[6].body.studyDirection, 'en-bg');
     assertEquals(calls[0].url, 'https://api.test/cards', 'trailing slash on API_BASE handled');
     assertEquals(JSON.parse(localStorage.getItem('account:auth0|alice:flashcards')), cards, 'cache written under the account prefix');
@@ -158,20 +158,22 @@ await test('without config.js values the app stays local and hides the account b
     assertEquals(app.connectAccount(), null);
     assertEquals(app.account, null);
     assertEquals(mockDOM['account-bar'].style.display, 'none');
-    assertEquals(mockDOM['local-user-controls'].style.display, '');
+    assertEquals(mockDOM['local-user-controls'].style.display === 'none', false, 'people picker shown');
     assertEquals(JSON.parse(localStorage.getItem('flashcards')).length, 1, 'guest storage still used');
 });
 
 await test('first sign-in migrates the guest data, then the account data replaces it', async () => {
     const app = createApp([sampleCard]);
     const today = app.dateKey(Date.now());
-    localStorage.setItem('studySessions', JSON.stringify([{ id: 'g-1', user: 'Guest', date: '2026-10-30', startedAt: null, seconds: 60, cards: 2 }]));
+    localStorage.setItem('studySessions', JSON.stringify([{ id: 'g-1', user: 'Maria', date: '2026-10-30', startedAt: null, seconds: 60, cards: 2 }]));
+    localStorage.setItem('studyUsers', JSON.stringify(['Guest', 'Maria']));
     localStorage.setItem('studyDirection', 'en-bg');
     localStorage.setItem('cardLimit', '12');
     const serverCard = { clientId: 42, bulgarian: 'Не', english: 'No', category: '', createdAt: '2026-02-02T00:00:00.000Z', buried: true };
     const serverState = {
         cards: [serverCard],
-        studySessions: [{ clientId: 's-1', date: today, startedAt: null, seconds: 120, cards: 3 }],
+        studySessions: [{ clientId: 's-1', user: 'Maria', date: today, startedAt: null, seconds: 120, cards: 3 }],
+        people: ['Maria', 'Ivan'],
         preferences: { studyDirection: 'en-bg', activeCategories: ['Food'], shuffleEnabled: true, cardLimit: 5, statsRangeDays: 30 }
     };
     const calls = mockFetch({
@@ -186,17 +188,21 @@ await test('first sign-in migrates the guest data, then the account data replace
     assertEquals(calls.map(c => `${c.method} ${c.path}`), ['GET /me', 'POST /migrate', 'GET /bootstrap']);
     const migrate = calls[1].body;
     assertEquals(migrate.cards, [apiCard], 'guest cards uploaded in API shape');
-    assertEquals(migrate.studySessions, [{ clientId: 'g-1', date: '2026-10-30', startedAt: null, seconds: 60, cards: 2 }]);
+    assertEquals(migrate.studySessions, [{ clientId: 'g-1', user: 'Maria', date: '2026-10-30', startedAt: null, seconds: 60, cards: 2 }], 'sessions keep who studied');
+    assertEquals(migrate.people, ['Maria'], 'the browser\'s people (not Guest) are uploaded');
     assertEquals(migrate.preferences, { studyDirection: 'en-bg', activeCategories: null, shuffleEnabled: false, cardLimit: 12, statsRangeDays: 7 });
 
     assertEquals(app.account, { id: 'auth0|alice', name: 'alice@example.com' });
-    assertEquals(app.users, ['alice@example.com']);
-    assertEquals(app.currentUser, 'alice@example.com');
+    assertEquals(app.users, ['Guest', 'Maria', 'Ivan'], 'the account\'s people, Guest first');
+    assertEquals(app.currentUser, 'Guest');
     assertEquals(app.cards, [{ id: 42, bulgarian: 'Не', english: 'No', category: '', createdAt: '2026-02-02T00:00:00.000Z', buried: true }]);
     assertEquals(app.lastCardId, 42);
-    assertEquals(app.studySessions, [{ id: 's-1', user: 'alice@example.com', date: today, startedAt: null, seconds: 120, cards: 3 }]);
-    assertEquals(app.totalTimeToday, 120, 'today\'s totals come from the account\'s sessions');
+    assertEquals(app.studySessions, [{ id: 's-1', user: 'Maria', date: today, startedAt: null, seconds: 120, cards: 3 }]);
+    assertEquals(app.totalTimeToday, 0, 'today\'s totals are for the person studying, Guest');
+    app.setCurrentUser('Maria');
+    assertEquals(app.totalTimeToday, 120, 'and Maria has her own session\'s time');
     assertEquals(app.reviewedToday, 3);
+    app.setCurrentUser('Guest');
     assertEquals(app.direction, 'en-bg');
     assertEquals(app.activeCategories, ['Food']);
     assertEquals(app.shuffleEnabled, true);
@@ -206,8 +212,8 @@ await test('first sign-in migrates the guest data, then the account data replace
 
     assertEquals(JSON.parse(localStorage.getItem('account:auth0|alice:flashcards')), app.cards, 'account cache written');
     assertEquals(JSON.parse(localStorage.getItem('flashcards')), [sampleCard], 'guest deck left alone');
-    assertEquals(mockDOM['local-user-controls'].style.display, 'none');
-    assertEquals(mockDOM['stats-user-filter'].style.display, 'none');
+    assertEquals(mockDOM['local-user-controls'].style.display === 'none', false, 'people picker stays visible when signed in');
+    assertEquals(mockDOM['stats-user-filter'].style.display === 'none', false, 'stats filter stays visible when signed in');
     assertEquals(mockDOM['account-bar'].style.display, 'flex');
     assertEquals(mockDOM['account-name'].textContent, 'alice@example.com');
     assertEquals(mockDOM['sign-in-btn'].style.display, 'none');
@@ -293,6 +299,119 @@ await test('signing out sends pending changes, clears the account cache and call
     assertEquals(app.account, null);
     assertEquals(localStorage.getItem('account:auth0|alice:flashcards'), null, 'account cache removed');
     assertEquals(JSON.parse(localStorage.getItem('flashcards')), [sampleCard], 'guest deck kept');
+});
+
+await test('adding a person while signed in saves the list to the account; loading it does not', async () => {
+    const app = createApp([sampleCard]);
+    const calls = mockFetch({
+        'GET /me': { status: 200, body: { migratedFromLocalAt: '2026-11-01T00:00:00.000Z' } },
+        'GET /bootstrap': { status: 200, body: { cards: [], studySessions: [], preferences: {}, people: ['Maria'] } },
+        'PUT /people': { status: 200, body: {} }
+    });
+    app.auth = fakeAuth();
+    await app.startAccountSession();
+    assertEquals(calls.map(c => `${c.method} ${c.path}`), ['GET /me', 'GET /bootstrap'], 'no people write just from loading');
+    assertEquals(app.users, ['Guest', 'Maria']);
+
+    calls.length = 0;
+    assertEquals(app.addUser('  Ivan '), 'Ivan');
+    assertEquals(app.currentUser, 'Ivan');
+    await app.storage.flush();
+    assertEquals(calls.map(c => `${c.method} ${c.path}`), ['PUT /people']);
+    assertEquals(calls[0].body, { people: ['Maria', 'Ivan'] }, 'Guest is built in, so it is not sent');
+
+    calls.length = 0;
+    assertEquals(app.addUser('maria'), 'Maria', 'a name that exists ignoring case is the same person');
+    app.setCurrentUser('Guest');
+    await app.storage.flush();
+    assertEquals(calls.length, 0, 'nothing new to save');
+    assertEquals(JSON.parse(localStorage.getItem('account:auth0|alice:studyUsers')), ['Guest', 'Maria', 'Ivan'], 'cached for the next start');
+    assertEquals(JSON.parse(localStorage.getItem('studyUsers') || '["Guest"]'), ['Guest'], 'guest list untouched');
+});
+
+await test('a session recorded while signed in is sent with the person who studied', async () => {
+    const app = createApp([sampleCard]);
+    const calls = mockFetch({
+        'GET /me': { status: 200, body: { migratedFromLocalAt: '2026-11-01T00:00:00.000Z' } },
+        'GET /bootstrap': { status: 200, body: { cards: [apiCard], studySessions: [], preferences: {}, people: ['Maria'] } },
+        'POST /sessions': { status: 201, body: {} }
+    });
+    app.auth = fakeAuth();
+    await app.startAccountSession();
+    app.setCurrentUser('Maria');
+    calls.length = 0;
+    const record = app.recordStudySession('Maria', 90, 4, Date.now());
+    await app.storage.flush();
+    assertEquals(calls.map(c => `${c.method} ${c.path}`), ['POST /sessions']);
+    assertEquals(calls[0].body.user, 'Maria');
+    assertEquals(calls[0].body.clientId, record.id);
+});
+
+await test('a second device gets the same people and per-person time from the account', async () => {
+    const app = createApp([sampleCard]);
+    const today = app.dateKey(Date.now());
+    const sessions = [
+        { clientId: 'a', user: 'Maria', date: today, startedAt: null, seconds: 600, cards: 10 },
+        { clientId: 'b', user: 'Ivan', date: today, startedAt: null, seconds: 300, cards: 5 },
+        { clientId: 'c', date: today, startedAt: null, seconds: 60, cards: 1 }
+    ];
+    mockFetch({
+        'GET /me': { status: 200, body: { migratedFromLocalAt: '2026-11-01T00:00:00.000Z' } },
+        'GET /bootstrap': { status: 200, body: { cards: [apiCard], studySessions: sessions, preferences: {}, people: ['Maria', 'Ivan'] } }
+    });
+    app.auth = fakeAuth();
+    await app.startAccountSession();
+    assertEquals(app.users, ['Guest', 'Maria', 'Ivan']);
+    assertEquals(app.studySessions.map(x => x.user), ['Maria', 'Ivan', 'Guest'], 'a session with no user counts as Guest');
+    const stats = app.getStudyStats(7, 'Maria');
+    assertEquals(stats.totalSeconds, 600, 'time for one person');
+    assertEquals(app.getStudyStats(7, '__all__').totalSeconds, 960, 'Everyone adds them up');
+});
+
+await test('a person who was removed on another device is dropped here, but their time stays', async () => {
+    const app = createApp([sampleCard]);
+    localStorage.setItem('account:auth0|alice:studyUsers', JSON.stringify(['Guest', 'Maria']));
+    localStorage.setItem('account:auth0|alice:currentUser', 'Maria');
+    mockFetch({
+        'GET /me': { status: 200, body: { migratedFromLocalAt: '2026-11-01T00:00:00.000Z' } },
+        'GET /bootstrap': { status: 200, body: { cards: [apiCard], preferences: {}, people: [],
+            studySessions: [{ clientId: 'a', user: 'Maria', date: app.dateKey(Date.now()), startedAt: null, seconds: 600, cards: 10 }] } }
+    });
+    app.auth = fakeAuth();
+    await app.startAccountSession();
+    assertEquals(app.users, ['Guest']);
+    assertEquals(app.currentUser, 'Guest', 'falls back to Guest when the current person is gone');
+    assertEquals(app.getStudyStats(7, '__all__').totalSeconds, 600, 'Maria\'s time still counts for Everyone');
+});
+
+await test('an older API without a people list leaves this browser\'s list alone', async () => {
+    const app = createApp([sampleCard]);
+    localStorage.setItem('account:auth0|alice:studyUsers', JSON.stringify(['Guest', 'Maria']));
+    mockFetch({
+        'GET /me': { status: 200, body: { migratedFromLocalAt: '2026-11-01T00:00:00.000Z' } },
+        'GET /bootstrap': { status: 200, body: { cards: [apiCard], studySessions: [], preferences: {} } }
+    });
+    app.auth = fakeAuth();
+    await app.startAccountSession();
+    assertEquals(app.users, ['Guest', 'Maria']);
+});
+
+await test('queued people changes: the latest list wins, but never across a rename', async () => {
+    localStorage.clear();
+    mockFetch({ '* *': () => new TypeError('offline'), 'PUT *': () => new TypeError('offline'), 'POST *': () => new TypeError('offline') });
+    const adapter = makeAdapter();
+    await adapter.savePeople(['Maria']);
+    await adapter.savePeople(['Maria', 'Ivan']);
+    assertEquals(adapter.queue.map(op => op.kind), ['people']);
+    assertEquals(adapter.queue[0].body, { people: ['Maria', 'Ivan'] }, 'only the latest unsent list is kept');
+
+    await adapter.renamePerson('Maria', 'Mariya');
+    assertEquals(adapter.queue[1], { kind: 'rename', method: 'POST', path: '/people/rename', body: { from: 'Maria', to: 'Mariya' } });
+    await adapter.savePeople(['Mariya', 'Ivan', 'Dora']);
+    assertEquals(adapter.queue.map(op => op.kind), ['people', 'rename', 'people'], 'the earlier list stays so the rename finds Maria');
+    await adapter.savePeople(['Mariya', 'Ivan', 'Dora', 'Eli']);
+    assertEquals(adapter.queue.map(op => op.kind), ['people', 'rename', 'people']);
+    assertEquals(adapter.queue[2].body.people.length, 4);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -48,6 +48,7 @@ export class FakeRepo {
         this.cards = [];       // { userId, ...card }
         this.sessions = [];    // { userId, ...session }
         this.preferences = new Map();
+        this.people = new Map();
         this.users = new Map();
         this.closed = 0;
     }
@@ -122,7 +123,7 @@ export class FakeRepo {
         return this.sessions
             .filter(s => s.userId === userId && (!sinceDateKey || s.date >= sinceDateKey))
             .sort((a, b) => a.date.localeCompare(b.date) || String(a.startedAt).localeCompare(String(b.startedAt)))
-            .map(({ userId: _u, ...session }) => ({ ...session }));
+            .map(({ userId: _u, ...session }) => ({ ...session, user: session.user || 'Guest' }));
     }
 
     async appendSession(userId, session) {
@@ -143,6 +144,24 @@ export class FakeRepo {
         const before = this.sessions.length;
         this.sessions = this.sessions.filter(s => !(s.userId === userId && s.date < cutoffDateKey));
         return before - this.sessions.length;
+    }
+
+    async getPeople(userId) {
+        const names = this.people.get(userId);
+        return names ? [...names] : null;
+    }
+
+    async setPeople(userId, names) {
+        this.people.set(userId, [...names]);
+        return names;
+    }
+
+    async renamePerson(userId, from, to, names) {
+        this.people.set(userId, [...names]);
+        for (const session of this.sessions) {
+            if (session.userId === userId && session.user === from) session.user = to;
+        }
+        return names;
     }
 
     async getPreferences(userId) {
@@ -246,6 +265,7 @@ export function sampleCard(overrides = {}) {
 export function sampleSession(overrides = {}) {
     return {
         clientId: '1762171200000-0',
+        user: 'Guest',
         date: '2026-11-03',
         startedAt: '2026-11-03T11:00:00.000Z',
         seconds: 300,

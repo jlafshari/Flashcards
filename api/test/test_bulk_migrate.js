@@ -55,6 +55,7 @@ const localData = {
         sampleSession({ clientId: 's2', date: 'yesterday' }),      // invalid: skipped
         { id: 's3', user: 'Guest', date: '2026-11-02', startedAt: null, seconds: 60, cards: 3 }
     ],
+    people: [],
     preferences: { studyDirection: 'en-bg', shuffleEnabled: true, cardLimit: 15, statsRangeDays: 30 }
 };
 
@@ -62,7 +63,7 @@ await test('POST /migrate merges cards and sessions, applies preferences, marks 
     const res = await request('POST', '/migrate', { token: 'alice', body: localData });
     assertEquals(res.status, 200);
     assertEquals(res.json.imported, {
-        cards: 1, studySessions: 2, preferencesApplied: true, skipped: { cards: 2, studySessions: 1 }
+        cards: 1, studySessions: 2, people: 0, preferencesApplied: true, skipped: { cards: 2, studySessions: 1 }
     });
     assertEquals(res.json.cards.map(c => c.clientId), [10, 11, 20]);
     assertEquals(res.json.cards[0].english, 'Hello', 'existing card wins over local copy');
@@ -97,6 +98,27 @@ await test('POST /migrate with an empty payload still marks the account migrated
 await test('POST /migrate rejects a non-object body', async () => {
     const res = await request('POST', '/migrate', { token: 'bob', body: [1, 2] });
     assertEquals(res.status, 400);
+});
+
+await test('POST /migrate keeps who studied each session and merges the people list', async () => {
+    const res = await request('POST', '/migrate', {
+        token: 'bob',
+        body: {
+            people: ['Maria', ' maria ', 'Ivan', 'Guest', '', 7],
+            studySessions: [
+                sampleSession({ clientId: 'm1', user: 'Maria' }),
+                { id: 'g1', date: '2026-11-02', seconds: 30, cards: 1 }
+            ]
+        }
+    });
+    assertEquals(res.status, 200);
+    assertEquals(res.json.people, ['Maria', 'Ivan'], 'duplicates, Guest and bad names are skipped');
+    assertEquals(res.json.imported.people, 2);
+    assertEquals(res.json.studySessions.map(s => [s.clientId, s.user]), [['g1', 'Guest'], ['m1', 'Maria']]);
+
+    const again = await request('POST', '/migrate', { token: 'bob', body: { people: ['IVAN', 'Dora'] } });
+    assertEquals(again.json.people, ['Maria', 'Ivan', 'Dora'], 'a second upload only adds what is new');
+    assertEquals(again.json.imported.people, 1);
 });
 
 await finish();

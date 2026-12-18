@@ -9,6 +9,9 @@ export const MAX_BODY_BYTES = 1_000_000;
 export const STUDY_DIRECTIONS = ['bg-en', 'en-bg'];
 export const STATS_RANGES = [7, 30];
 export const MAX_CARD_LIMIT = 10000;
+export const DEFAULT_USER = 'Guest'; // The built-in person; sessions saved without a user count as Guest
+export const MAX_NAME_LENGTH = 100;
+export const MAX_PEOPLE = 50;
 
 export class ValidationError extends Error {
     constructor(message) {
@@ -132,6 +135,7 @@ export function validateSession(body) {
     }
     return {
         clientId: clientId.trim(),
+        user: textField(body.user, 'user', { required: false, max: MAX_NAME_LENGTH }) || DEFAULT_USER,
         date: body.date,
         startedAt: isoTimestamp(body.startedAt, 'startedAt', null),
         seconds: Math.round(seconds),
@@ -162,6 +166,50 @@ export function validateSessions(list, { strict = true, max = MAX_BULK_CARDS } =
         sessions.push(session);
     }
     return { sessions, skipped };
+}
+
+export function isGuestName(name) {
+    return name.toLowerCase() === DEFAULT_USER.toLowerCase();
+}
+
+// A person's name, checked the way the browser's addUser() does: trimmed and not empty.
+// Guest is built in, so it is never a name in the list.
+export function personName(value, field = 'name') {
+    const name = textField(value, field, { max: MAX_NAME_LENGTH });
+    if (isGuestName(name)) throw new ValidationError(`${field} must not be "${DEFAULT_USER}", which is built in`);
+    return name;
+}
+
+// The account's people list: unique ignoring case. In strict mode any bad name fails the whole
+// list; otherwise bad names and repeats are skipped, which is what a best-effort migration wants.
+export function validatePeople(list, { strict = true } = {}) {
+    if (!Array.isArray(list)) throw new ValidationError('people must be an array');
+    if (strict && list.length > MAX_PEOPLE) throw new ValidationError(`people must have at most ${MAX_PEOPLE} entries`);
+    const seen = new Set();
+    const people = [];
+    for (let index = 0; index < list.length; index++) {
+        let name;
+        try {
+            name = personName(list[index], `people[${index}]`);
+        } catch (error) {
+            if (strict || !(error instanceof ValidationError)) throw error;
+            continue;
+        }
+        const key = name.toLowerCase();
+        if (seen.has(key)) {
+            if (strict) throw new ValidationError(`people has "${name}" more than once`);
+            continue;
+        }
+        seen.add(key);
+        people.push(name);
+        if (!strict && people.length >= MAX_PEOPLE) break;
+    }
+    return people;
+}
+
+export function validateRename(body) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ValidationError('body must be an object');
+    return { from: personName(body.from, 'from'), to: personName(body.to, 'to') };
 }
 
 export function defaultPreferences() {
