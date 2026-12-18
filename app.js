@@ -1,6 +1,7 @@
 // Flashcard Application
 // Data model and state management
 
+const AVATAR_COUNT = 6; // Colours the round initials cycle through
 const DEFAULT_USER = 'Guest';       // Profile used until someone adds their own name
 const NEW_USER_OPTION = '__new__';  // Sentinel value of the "add a user" option in the picker
 const ALL_USERS_OPTION = '__all__'; // Sentinel value of the "all users" option in the stats filter
@@ -61,6 +62,9 @@ class LocalStorageAdapter {
 
     // Preferences are written key by key as they change; nothing more to do locally
     savePreferences(prefs) { return Promise.resolve(true); }
+
+    // The people list and each session's name are already saved with the rest of the local data
+    renamePerson(from, to) { return Promise.resolve(true); }
 
     flush() { return Promise.resolve(true); }
 
@@ -417,6 +421,14 @@ class FlashcardApp {
         this.sessionPauseStart = null; // Timestamp when pause started
         this.sessionUser = null; // Who the active session is being counted for
         this.sessionStartReviewed = 0; // reviewedToday when the session started
+        this.sessionGot = new Set(); // Cards marked Got it in this session
+        this.sessionMissed = new Set(); // Cards marked Again at least once in this session
+        this.sessionSkipped = new Set(); // Cards skipped for now in this session
+        this.pauseReasons = new Set(); // Why the session clock is stopped: 'hidden' (page) or 'away' (another tab)
+        this.summary = null; // What the summary screen shows after a finished session
+        this.activeTab = 'study';
+        this.renamingUser = null; // Family members screen: the person being renamed
+        this.removingUser = null; // Family members screen: the person awaiting remove confirmation
         
         // Study profiles and history
         this.users = []; // Names of everyone studying on this computer
@@ -845,24 +857,30 @@ class FlashcardApp {
     }
 
     // Session management
-    startSession() {
+    // `practiceCards` starts a session on exactly those cards (the summary's "Practice the ones I missed")
+    startSession(practiceCards = null) {
         // Start actual session with selected options
-        let filteredCards = this.getFilteredCardsByCategory();
+        let filteredCards = Array.isArray(practiceCards)
+            ? practiceCards.filter(card => !card.buried)
+            : this.getFilteredCardsByCategory();
         if (filteredCards.length === 0) {
-            alert('No cards match the selected categories. Please select at least one category with cards.');
+            // The Start button shows 0 cards and is disabled, so there is nothing to start
             return;
         }
         
-        // Shuffle cards if enabled (before limiting to ensure random selection)
-        if (this.shuffleEnabled) {
-            filteredCards = this.shuffleArray([...filteredCards]);
+        if (!Array.isArray(practiceCards)) {
+            // Shuffle cards if enabled (before limiting to ensure random selection)
+            if (this.shuffleEnabled) {
+                filteredCards = this.shuffleArray([...filteredCards]);
+            }
+            
+            // Apply card limit if set
+            if (this.cardLimit !== null && this.cardLimit > 0) {
+                filteredCards = filteredCards.slice(0, this.cardLimit);
+            }
         }
         
-        // Apply card limit if set
-        if (this.cardLimit !== null && this.cardLimit > 0) {
-            filteredCards = filteredCards.slice(0, this.cardLimit);
-        }
-        
+        this.summary = null;
         this.inSession = true;
         this.sessionCards = filteredCards; // Snapshot of filtered cards
         this.sessionTotalCards = filteredCards.length;
@@ -874,14 +892,21 @@ class FlashcardApp {
         this.sessionPauseStart = null; // Reset pause tracking
         this.sessionUser = this.currentUser; // This session's time is counted for whoever is selected now
         this.sessionStartReviewed = this.reviewedToday;
+        this.sessionGot = new Set();
+        this.sessionMissed = new Set();
+        this.sessionSkipped = new Set();
+        this.pauseReasons = new Set();
         this.resetFlip();
         this.updateUI();
     }
 
+    // Returns the seconds the session counted for
     endSession() {
+        let elapsedSeconds = 0;
         // Calculate and save elapsed time if session was active
         if (this.sessionStartTime !== null) {
-            const elapsedSeconds = Math.max(0, Math.round((Date.now() - this.sessionStartTime) / 1000) - this.sessionPausedTime);
+            this.resumeSession(); // Time spent away is already in sessionPausedTime
+            elapsedSeconds = Math.max(0, Math.round((Date.now() - this.sessionStartTime) / 1000) - this.sessionPausedTime);
             this.totalTimeToday += elapsedSeconds;
             this.storage.setItem('totalTimeToday', this.totalTimeToday.toString());
             this.recordStudySession(
@@ -902,8 +927,30 @@ class FlashcardApp {
         this.sessionPauseStart = null; // Reset pause tracking
         this.sessionUser = null;
         this.sessionStartReviewed = 0;
+        this.pauseReasons = new Set();
+        this.stopSpeaking();
         this.resetFlip();
         this.updateUI();
+        return elapsedSeconds;
+    }
+
+    // The session clock stops while the page is hidden or another screen is open
+    pauseSession(reason) {
+        if (!this.inSession) return;
+        this.pauseReasons.add(reason);
+        if (this.sessionPauseStart === null) {
+            this.sessionPauseStart = Date.now();
+        }
+    }
+
+    // With a reason, only that reason is lifted; the clock restarts once none is left
+    resumeSession(reason) {
+        if (reason !== undefined) this.pauseReasons.delete(reason);
+        else this.pauseReasons.clear();
+        if (this.pauseReasons.size === 0 && this.sessionPauseStart !== null) {
+            this.sessionPausedTime += Math.round((Date.now() - this.sessionPauseStart) / 1000);
+            this.sessionPauseStart = null;
+        }
     }
 
     isSessionComplete() {
@@ -968,6 +1015,7 @@ class FlashcardApp {
     }
 
     showFeedbackButtons() {
+        document.getElementById('flip-btn').style.display = 'none';
         document.getElementById('next-btn').style.display = 'none';
         document.getElementById('easy-btn').style.display = 'inline-block';
         document.getElementById('review-btn').style.display = 'inline-block';
@@ -975,6 +1023,7 @@ class FlashcardApp {
     }
 
     hideFeedbackButtons() {
+        document.getElementById('flip-btn').style.display = '';
         document.getElementById('next-btn').style.display = 'inline-block';
         document.getElementById('easy-btn').style.display = 'none';
         document.getElementById('review-btn').style.display = 'none';
@@ -993,6 +1042,8 @@ class FlashcardApp {
                 const currentCard = filteredCards[this.currentCardIndex];
                 if (currentCard) {
                     this.sessionReviewedCards.add(currentCard.id);
+                    this.sessionGot.add(currentCard.id);
+                    this.sessionSkipped.delete(currentCard.id);
                 }
                 
                 // If we're on the last card, end the session
@@ -1025,6 +1076,7 @@ class FlashcardApp {
                     
                     // Mark as reviewed
                     this.sessionReviewedCards.add(currentCard.id);
+                    this.sessionSkipped.add(currentCard.id);
                     
                     // Remove from session cards
                     this.sessionCards = this.sessionCards.filter(c => c.id !== currentCard.id);
@@ -1072,6 +1124,7 @@ class FlashcardApp {
                     
                     // Mark as reviewed (we'll see it again at the end)
                     this.sessionReviewedCards.add(currentCard.id);
+                    this.sessionMissed.add(currentCard.id);
                     
                     // Reset flip state and increment review count
                     this.resetFlip();
@@ -1313,19 +1366,29 @@ class FlashcardApp {
         this.updateStatsTab();
     }
 
+    // Round initials for each person, in place of the old "Studying as" dropdown
+    initialsFor(name) {
+        const words = String(name).trim().split(/\s+/).filter(Boolean);
+        if (words.length === 0) return '?';
+        const letters = words.length === 1 ? Array.from(words[0]).slice(0, 1) : [Array.from(words[0])[0], Array.from(words[words.length - 1])[0]];
+        return letters.join('').toUpperCase();
+    }
+
+    avatarHtml(name) {
+        const index = Math.max(0, this.users.indexOf(name)) % AVATAR_COUNT;
+        return `<span class="avatar avatar-${index}" aria-hidden="true">${this.escapeText(this.initialsFor(name))}</span>`;
+    }
+
     updateUserSelect() {
         this.updateAccountBar();
 
-        const select = document.getElementById('user-select');
-        if (!select) return;
+        const chips = document.getElementById('user-chips');
+        if (!chips) return;
 
-        const options = this.users.map(user => this.optionHtml(user, user, user === this.currentUser));
-        options.push(this.optionHtml(NEW_USER_OPTION, '+ New user...'));
-        select.innerHTML = options.join('');
-        select.value = this.currentUser;
-        // Switching mid-session would split the time between two people
-        select.disabled = this.inSession;
-        select.title = this.inSession ? 'This session is being counted for ' + this.currentUser : '';
+        chips.innerHTML = this.users.map(user => {
+            const selected = user === this.currentUser;
+            return `<button type="button" class="chip person-chip${selected ? ' selected' : ''}" role="radio" aria-checked="${selected}" data-user="${this.escapeText(user)}">${this.avatarHtml(user)}<span class="person-name">${this.escapeText(user)}</span></button>`;
+        }).join('');
     }
 
     optionHtml(value, label, selected = false) {
@@ -1348,6 +1411,14 @@ class FlashcardApp {
         const endSessionBtn = document.getElementById('end-session-btn');
         const studyOptions = document.getElementById('study-options');
         const statsSection = document.querySelector('.stats');
+        const setup = document.getElementById('study-setup');
+        const summary = document.getElementById('study-summary');
+        const showSetup = !this.inSession && !this.summary;
+
+        if (setup) setup.style.display = showSetup ? 'block' : 'none';
+        if (summary) summary.style.display = this.summary ? 'block' : 'none';
+        this.updateSessionChrome();
+        if (this.summary) this.updateSummary();
 
         // Always show total filtered cards count (by category), even during sessions
         const displayCount = this.getFilteredCardsByCategory().length;
@@ -1394,7 +1465,8 @@ class FlashcardApp {
                 const sessionCount = this.cardLimit !== null && this.cardLimit > 0 
                     ? Math.min(this.cardLimit, filteredCount) 
                     : filteredCount;
-                startSessionBtn.textContent = `Start Study Session (${sessionCount} card${sessionCount !== 1 ? 's' : ''})`;
+                startSessionBtn.textContent = `Start · ${sessionCount} card${sessionCount !== 1 ? 's' : ''}`;
+                startSessionBtn.disabled = sessionCount === 0;
             }
             if (endSessionBtn) endSessionBtn.style.display = 'none';
             if (statsSection) statsSection.style.display = 'flex';
@@ -1406,9 +1478,61 @@ class FlashcardApp {
             document.getElementById('direction-bg-en').classList.toggle('active', this.direction === 'bg-en');
             document.getElementById('direction-en-bg').classList.toggle('active', this.direction === 'en-bg');
             
-            // Update shuffle checkbox and card limit input
+            // Update shuffle checkbox and the card limit choice
             this.updateSessionOptionsDisplay();
         }
+    }
+
+    // The tab bar gets out of the way on phones while a session is on screen
+    updateSessionChrome() {
+        const body = document.body;
+        if (body && body.classList) {
+            body.classList.toggle('session-active', this.inSession && this.activeTab === 'study');
+        }
+    }
+
+    updateSummary() {
+        const summary = this.summary;
+        const setText = (id, text) => {
+            const element = document.getElementById(id);
+            if (element) element.textContent = text;
+        };
+        setText('summary-title', `Nice work, ${summary.user}!`);
+        setText('summary-got-it', String(summary.gotIt));
+        setText('summary-practice', String(summary.toPractice));
+        setText('summary-time', this.formatTime(summary.seconds));
+        const practice = document.getElementById('practice-missed-btn');
+        if (practice) {
+            practice.style.display = summary.toPractice > 0 ? 'block' : 'none';
+            practice.textContent = `Practice the ${summary.toPractice} I missed`;
+        }
+    }
+
+    // Which language each side of the current card is in
+    sideLanguages() {
+        return this.direction === 'bg-en'
+            ? { front: 'Bulgarian', back: 'English' }
+            : { front: 'English', back: 'Bulgarian' };
+    }
+
+    speechSupported() {
+        return typeof window !== 'undefined' && Boolean(window.speechSynthesis) && typeof SpeechSynthesisUtterance !== 'undefined';
+    }
+
+    stopSpeaking() {
+        if (this.speechSupported()) window.speechSynthesis.cancel();
+    }
+
+    // Reads whichever side of the card is showing, in that side's language
+    speakCurrent() {
+        if (!this.speechSupported() || !this.inSession) return;
+        const side = this.isFlipped ? 'back' : 'front';
+        const text = document.getElementById(`card-${side}-text`).textContent;
+        if (!text) return;
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = this.sideLanguages()[side] === 'Bulgarian' ? 'bg-BG' : 'en-US';
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(utterance);
     }
     
     updateCardDisplay() {
@@ -1431,24 +1555,31 @@ class FlashcardApp {
         document.getElementById('direction-en-bg').classList.toggle('active', this.direction === 'en-bg');
         
         // Update card content based on direction
-        if (this.direction === 'bg-en') {
-            document.getElementById('card-front-lang').textContent = 'Bulgarian';
-            document.getElementById('card-back-lang').textContent = 'English';
-            document.getElementById('card-front-text').textContent = currentCard.bulgarian;
-            document.getElementById('card-back-text').textContent = currentCard.english;
-        } else {
-            document.getElementById('card-front-lang').textContent = 'English';
-            document.getElementById('card-back-lang').textContent = 'Bulgarian';
-            document.getElementById('card-front-text').textContent = currentCard.english;
-            document.getElementById('card-back-text').textContent = currentCard.bulgarian;
-        }
+        const frontText = this.direction === 'bg-en' ? currentCard.bulgarian : currentCard.english;
+        const backText = this.direction === 'bg-en' ? currentCard.english : currentCard.bulgarian;
+        const languages = this.sideLanguages();
+        document.getElementById('card-front-lang').textContent = languages.front;
+        document.getElementById('card-back-lang').textContent = languages.back;
+        document.getElementById('card-front-text').textContent = frontText;
+        document.getElementById('card-back-text').textContent = backText;
+        // The back repeats the question, small, above the answer
+        document.getElementById('card-back-question').textContent = frontText;
+
+        const speakBtn = document.getElementById('speak-btn');
+        if (speakBtn) speakBtn.style.display = this.speechSupported() ? '' : 'none';
         
         // Update position against the fixed session size. The deck grows when a queued card is
         // reviewed again and shrinks when a card is buried, so count from the end of the deck.
         const total = this.inSession ? this.sessionTotalCards : filteredCards.length;
         const remaining = filteredCards.length - this.currentCardIndex;
         const position = Math.min(Math.max(total - remaining + 1, 1), total);
-        document.getElementById('card-position').textContent = `${position} / ${total}`;
+        document.getElementById('card-position').textContent = `${position} of ${total}`;
+        // The bar shows how many cards are done, so it starts empty on the first card
+        const percent = total > 0 ? Math.round(((position - 1) / total) * 100) : 0;
+        const fill = document.getElementById('session-progress-fill');
+        if (fill) fill.style.width = `${percent}%`;
+        const bar = document.getElementById('session-progress');
+        if (bar && typeof bar.setAttribute === 'function') bar.setAttribute('aria-valuenow', String(percent));
 
         // Update navigation buttons
         const isLastCard = this.currentCardIndex === filteredCards.length - 1;
@@ -1551,10 +1682,12 @@ class FlashcardApp {
         checkboxesContainer.innerHTML = categories.map(category => {
             const displayName = category || 'Uncategorized';
             const isChecked = this.activeCategories.length === 0 || this.activeCategories.includes(category);
+            const count = this.cards.filter(card => !card.buried && (card.category || '') === category).length;
             return `
-                <label class="category-checkbox">
+                <label class="category-checkbox chip">
                     <input type="checkbox" value="${this.escapeHtml(category)}" ${isChecked ? 'checked' : ''}>
                     <span>${this.escapeHtml(displayName)}</span>
+                    <span class="chip-count">${count}</span>
                 </label>
             `;
         }).join('');
@@ -1633,25 +1766,26 @@ class FlashcardApp {
 
     updateSessionOptionsDisplay() {
         const shuffleCheckbox = document.getElementById('shuffle-checkbox');
-        const cardLimitInput = document.getElementById('card-limit-input');
-        
         if (shuffleCheckbox) {
             shuffleCheckbox.checked = this.shuffleEnabled;
         }
-        
-        if (cardLimitInput) {
-            const filteredCount = this.getFilteredCards().length;
-            // Leave the box alone while it is being edited; it is filled in again on blur
-            const editing = typeof document !== 'undefined' && document.activeElement === cardLimitInput;
-            if (!editing) {
-                if (this.cardLimit === null || this.cardLimit <= 0) {
-                    cardLimitInput.value = filteredCount;
-                } else {
-                    cardLimitInput.value = this.cardLimit;
-                }
-            }
-            cardLimitInput.max = filteredCount;
+
+        const options = document.getElementById('limit-options');
+        if (options && typeof options.querySelectorAll === 'function') {
+            options.querySelectorAll('[data-limit]').forEach(button => {
+                const limit = button.dataset.limit === 'all' ? null : parseInt(button.dataset.limit);
+                const selected = limit === (this.cardLimit > 0 ? this.cardLimit : null);
+                button.classList.toggle('selected', selected);
+                if (typeof button.setAttribute === 'function') button.setAttribute('aria-checked', String(selected));
+            });
         }
+    }
+
+    // `limit` is a number of cards, or null for all of them
+    setCardLimit(limit) {
+        this.cardLimit = limit > 0 ? limit : null;
+        this.saveSessionPreferences();
+        this.updateUI();
     }
 
     // Stats tab
@@ -1699,8 +1833,8 @@ class FlashcardApp {
         const select = document.getElementById('stats-user-select');
         if (!select) return;
 
-        // Everyone set up on this computer, plus anyone who only appears in the history
-        const names = Array.from(new Set(this.users.concat(this.studySessions.map(session => session.user))));
+        // Everyone set up now. Someone who was removed keeps their time in the Everyone totals only.
+        const names = this.users.slice();
         if (this.statsUser !== ALL_USERS_OPTION && !names.includes(this.statsUser)) {
             this.statsUser = ALL_USERS_OPTION;
         }
@@ -1797,18 +1931,28 @@ class FlashcardApp {
         }
     }
 
+    // Ends the session and shows the summary screen in place of the cards
     showSessionComplete() {
-        const filteredCards = this.sessionCards;
-        const reviewedCount = filteredCards.length;
-        
-        // Calculate elapsed time for display only (excluding paused time)
-        const elapsedSeconds = Math.round((Date.now() - this.sessionStartTime) / 1000) - this.sessionPausedTime;
-        const timeString = this.formatTime(elapsedSeconds);
-        
         const user = this.sessionUser || this.currentUser;
-        alert(`Session complete! ${user} reviewed ${reviewedCount} card${reviewedCount !== 1 ? 's' : ''} in ${timeString}.`);
-        // endSession() will handle adding time to totalTimeToday
-        this.endSession();
+        const missedIds = this.sessionMissed;
+        const missedCards = this.sessionCards.filter(card => missedIds.has(card.id));
+        const gotIt = Array.from(this.sessionGot).filter(id => !missedIds.has(id)).length;
+
+        // endSession() adds the time to today's totals and the study history
+        const seconds = this.endSession();
+        this.summary = { user, gotIt, toPractice: missedCards.length, seconds, missedCards };
+        this.updateUI();
+    }
+
+    // Starts a new session on the cards missed in the one that just finished
+    practiceMissed() {
+        if (!this.summary) return;
+        this.startSession(this.summary.missedCards);
+    }
+
+    backToStart() {
+        this.summary = null;
+        this.updateUI();
     }
 
     formatTime(seconds) {
@@ -2060,12 +2204,15 @@ class FlashcardApp {
         }
 
         // Study profile
-        const userSelect = document.getElementById('user-select');
-        if (userSelect) {
-            userSelect.addEventListener('change', (e) => {
-                this.handleUserSelect(e.target.value);
+        const userChips = document.getElementById('user-chips');
+        if (userChips) {
+            userChips.addEventListener('click', (e) => {
+                const chip = e.target.closest ? e.target.closest('[data-user]') : null;
+                if (chip) this.handleUserSelect(chip.dataset.user);
             });
         }
+        this.listen('add-user-btn', 'click', () => this.showNewUserForm());
+        this.listen('manage-people-btn', 'click', () => this.showFamilyScreen());
 
         const newUserSave = document.getElementById('new-user-save');
         if (newUserSave) {
@@ -2088,6 +2235,51 @@ class FlashcardApp {
             });
         }
 
+        // How many cards
+        const limitOptions = document.getElementById('limit-options');
+        if (limitOptions) {
+            limitOptions.addEventListener('click', (e) => {
+                const button = e.target.closest ? e.target.closest('[data-limit]') : null;
+                if (!button) return;
+                this.setCardLimit(button.dataset.limit === 'all' ? null : parseInt(button.dataset.limit));
+            });
+        }
+
+        // Summary screen
+        this.listen('practice-missed-btn', 'click', () => this.practiceMissed());
+        this.listen('back-to-start-btn', 'click', () => this.backToStart());
+
+        // Read aloud
+        this.listen('speak-btn', 'click', (e) => {
+            if (e && e.stopPropagation) e.stopPropagation(); // The button sits on the card, which flips on a click
+            this.speakCurrent();
+        });
+
+        // Family members screen
+        this.listen('family-back-btn', 'click', () => this.switchTab('study'));
+        this.listen('family-add-form', 'submit', (e) => {
+            if (e && e.preventDefault) e.preventDefault();
+            this.handleFamilyAdd();
+        });
+        this.listen('family-confirm-yes', 'click', () => this.confirmRemoveFamilyMember());
+        this.listen('family-confirm-no', 'click', () => {
+            this.removingUser = null;
+            this.renderFamilyScreen();
+        });
+        const familyList = document.getElementById('family-list');
+        if (familyList) {
+            familyList.addEventListener('click', (e) => this.handleFamilyListClick(e));
+            familyList.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && e.target.matches && e.target.matches('input')) {
+                    e.preventDefault();
+                    this.saveFamilyRename();
+                } else if (e.key === 'Escape' && this.renamingUser !== null) {
+                    this.renamingUser = null;
+                    this.renderFamilyScreen();
+                }
+            });
+        }
+
         // Account controls
         this.listen('sign-in-btn', 'click', () => this.signIn());
         this.listen('sign-out-btn', 'click', () => {
@@ -2095,7 +2287,10 @@ class FlashcardApp {
             this.signOut();
         });
         this.listen('account-menu-btn', 'click', () => this.toggleAccountMenu());
-        this.listen('family-members-btn', 'click', () => this.toggleAccountMenu(false));
+        this.listen('family-members-btn', 'click', () => {
+            this.toggleAccountMenu(false);
+            this.showFamilyScreen();
+        });
         // Close the account menu on a click elsewhere or on Escape
         document.addEventListener('click', (e) => {
             const bar = document.getElementById('account-bar');
@@ -2134,22 +2329,6 @@ class FlashcardApp {
             });
         }
 
-        const cardLimitInput = document.getElementById('card-limit-input');
-        if (cardLimitInput) {
-            cardLimitInput.addEventListener('input', (e) => {
-                const value = parseInt(e.target.value);
-                if (value > 0) {
-                    this.cardLimit = value;
-                } else {
-                    this.cardLimit = null;
-                }
-                this.saveSessionPreferences();
-                this.updateUI();
-            });
-            // An emptied box shows the total card count only once the user leaves it
-            cardLimitInput.addEventListener('blur', () => this.updateSessionOptionsDisplay());
-        }
-
         // Study tab controls
         document.getElementById('flip-btn').addEventListener('click', () => {
             this.flipCard();
@@ -2183,6 +2362,8 @@ class FlashcardApp {
         // Keyboard navigation
         document.addEventListener('keydown', (e) => {
             const activeTab = document.querySelector('.tab-content.active').id;
+            const typing = e.target && e.target.matches && e.target.matches('input, textarea, select');
+            if (typing) return;
             
             // Keyboard shortcuts only work in study tab when in a session
             if (activeTab === 'study-tab' && this.inSession && this.cards.length > 0) {
@@ -2288,13 +2469,9 @@ class FlashcardApp {
         document.addEventListener('visibilitychange', () => {
             if (this.inSession) {
                 if (document.hidden) {
-                    // Page hidden - start pause timer
-                    this.sessionPauseStart = Date.now();
-                } else if (this.sessionPauseStart !== null) {
-                    // Page visible - accumulate pause time
-                    const pauseDuration = Math.round((Date.now() - this.sessionPauseStart) / 1000);
-                    this.sessionPausedTime += pauseDuration;
-                    this.sessionPauseStart = null;
+                    this.pauseSession('hidden');
+                } else {
+                    this.resumeSession('hidden');
                 }
             }
         });
@@ -2621,13 +2798,17 @@ class FlashcardApp {
     }
 
     switchTab(tabName) {
-        // End session and clear review queue when leaving study tab
-        if (tabName !== 'study') {
-            if (this.inSession) {
-                this.endSession();
+        // A session in progress is kept while another tab is open; its clock stops until you are back
+        if (this.inSession) {
+            if (tabName === 'study') {
+                this.resumeSession('away');
+            } else {
+                this.pauseSession('away');
             }
+        } else if (tabName !== 'study') {
             this.reviewQueue = [];
         }
+        this.activeTab = tabName;
         
         // Update tab buttons
         document.querySelectorAll('.tab-button').forEach(button => {
@@ -2647,15 +2828,180 @@ class FlashcardApp {
             }
         });
 
-        // Reset flip state when switching to study tab
-        if (tabName === 'study') {
+        // Reset flip state when switching to study tab (but keep the card being studied as it was)
+        if (tabName === 'study' && !this.inSession) {
             this.resetFlip();
         }
+
+        this.updateSessionChrome();
 
         // Show the time from the session that just ended
         if (tabName === 'stats') {
             this.updateStatsTab();
         }
+        if (tabName === 'family') {
+            this.renamingUser = null;
+            this.removingUser = null;
+            this.renderFamilyScreen();
+        }
+    }
+
+    // Family members: add, rename and remove the people who study
+    showFamilyScreen() {
+        this.switchTab('family');
+    }
+
+    // Checks a name for a new person or a rename. `ignore` is the person's own current name.
+    validatePersonName(name, ignore = null) {
+        const trimmed = (name || '').trim();
+        if (!trimmed) return { error: 'Type a name first.' };
+        const clash = this.users.find(user => user !== ignore && user.toLowerCase() === trimmed.toLowerCase());
+        if (clash) return { error: `${clash} is already on the list.` };
+        return { name: trimmed };
+    }
+
+    // Adds a person without switching to them, so a session in progress carries on
+    addPerson(name) {
+        const result = this.validatePersonName(name);
+        if (result.error) return result;
+        this.users.push(result.name);
+        this.syncPeople();
+        this.saveUsers();
+        this.updateUI();
+        return result;
+    }
+
+    renameUser(from, to) {
+        if (from === DEFAULT_USER || !this.users.includes(from)) return { error: 'This person cannot be renamed.' };
+        const result = this.validatePersonName(to, from);
+        if (result.error) return result;
+        const name = result.name;
+        if (name === from) return result;
+
+        // The name is also written on every saved session, so their history stays theirs
+        this.users = this.users.map(user => (user === from ? name : user));
+        this.studySessions.forEach(session => {
+            if (session.user === from) session.user = name;
+        });
+        if (this.currentUser === from) this.currentUser = name;
+        if (this.sessionUser === from) this.sessionUser = name;
+        if (this.statsUser === from) {
+            this.statsUser = name;
+            this.storage.setItem('statsUser', name);
+        }
+        this.saveUsers();
+        this.saveStudySessions();
+        this.storage.renamePerson(from, name);
+        this.updateUI();
+        return result;
+    }
+
+    // Their past study time stays in the Everyone totals; the name just leaves the lists
+    removeUser(name) {
+        if (name === DEFAULT_USER || !this.users.includes(name)) return false;
+        const wasCurrent = this.currentUser === name;
+        this.users = this.users.filter(user => user !== name);
+        if (wasCurrent) {
+            // Ends their session, if one is running, before switching to Guest
+            this.users.unshift(name);
+            this.setCurrentUser(DEFAULT_USER);
+            this.users = this.users.filter(user => user !== name);
+        }
+        if (this.statsUser === name) {
+            this.statsUser = ALL_USERS_OPTION;
+            this.storage.setItem('statsUser', ALL_USERS_OPTION);
+        }
+        this.saveUsers();
+        this.syncPeople();
+        this.updateUI();
+        return true;
+    }
+
+    renderFamilyScreen() {
+        const list = document.getElementById('family-list');
+        if (!list) return;
+
+        list.innerHTML = this.users.map(user => {
+            const name = this.escapeText(user);
+            if (user === DEFAULT_USER) {
+                return `<li class="family-row">${this.avatarHtml(user)}<span class="family-name">${name}</span><span class="family-built-in">Built in</span></li>`;
+            }
+            if (this.renamingUser === user) {
+                return `<li class="family-row">${this.avatarHtml(user)}<input type="text" class="family-rename-input" value="${name}" maxlength="40" aria-label="New name for ${name}"><button type="button" class="btn btn-primary family-btn" data-action="save-rename">Save</button><button type="button" class="btn btn-secondary family-btn" data-action="cancel-rename">Cancel</button></li>`;
+            }
+            return `<li class="family-row">${this.avatarHtml(user)}<span class="family-name">${name}</span><button type="button" class="btn btn-secondary family-btn" data-action="rename" data-user="${name}">Rename</button><button type="button" class="btn btn-secondary family-btn family-remove" data-action="remove" data-user="${name}">Remove</button></li>`;
+        }).join('');
+
+        const confirmBox = document.getElementById('family-confirm');
+        if (confirmBox) {
+            confirmBox.hidden = this.removingUser === null;
+            const text = document.getElementById('family-confirm-text');
+            if (text && this.removingUser !== null) {
+                text.textContent = `Remove ${this.removingUser}? Their past study time stays in the Everyone totals on Progress.`;
+            }
+        }
+        this.setFamilyError('');
+        const renameInput = list.querySelector ? list.querySelector('.family-rename-input') : null;
+        if (renameInput && renameInput.focus) renameInput.focus();
+    }
+
+    setFamilyError(message) {
+        const error = document.getElementById('family-error');
+        if (!error) return;
+        error.textContent = message;
+        error.hidden = !message;
+    }
+
+    handleFamilyListClick(e) {
+        const button = e.target.closest ? e.target.closest('[data-action]') : null;
+        if (!button) return;
+        const action = button.dataset.action;
+        if (action === 'rename') {
+            this.renamingUser = button.dataset.user;
+            this.removingUser = null;
+            this.renderFamilyScreen();
+        } else if (action === 'cancel-rename') {
+            this.renamingUser = null;
+            this.renderFamilyScreen();
+        } else if (action === 'save-rename') {
+            this.saveFamilyRename();
+        } else if (action === 'remove') {
+            this.removingUser = button.dataset.user;
+            this.renamingUser = null;
+            this.renderFamilyScreen();
+        }
+    }
+
+    saveFamilyRename() {
+        const input = document.querySelector('.family-rename-input');
+        if (this.renamingUser === null || !input) return;
+        const result = this.renameUser(this.renamingUser, input.value);
+        if (result.error) {
+            this.setFamilyError(result.error);
+            return;
+        }
+        this.renamingUser = null;
+        this.renderFamilyScreen();
+    }
+
+    confirmRemoveFamilyMember() {
+        if (this.removingUser !== null) this.removeUser(this.removingUser);
+        this.removingUser = null;
+        this.renderFamilyScreen();
+    }
+
+    handleFamilyAdd() {
+        const input = document.getElementById('family-add-input');
+        const result = this.addPerson(input ? input.value : '');
+        if (result.error) {
+            this.setFamilyError(result.error);
+            return;
+        }
+        if (input) {
+            input.value = '';
+            if (input.focus) input.focus();
+        }
+        this.renderFamilyScreen();
     }
 }
 

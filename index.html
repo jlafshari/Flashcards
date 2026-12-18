@@ -54,8 +54,7 @@
                         <span id="sync-status" class="sync-status"></span>
                     </div>
                     <div class="account-menu-divider"></div>
-                    <!-- Hidden until Phase 2 gives it a function -->
-                    <button id="family-members-btn" class="account-menu-item" style="display: none;">Family members</button>
+                    <button id="family-members-btn" class="account-menu-item">Family members</button>
                     <button id="sign-out-btn" class="account-menu-item" style="display: none;">Sign out</button>
                 </div>
                 <button id="sign-in-btn" class="new-user-btn primary">Sign in</button>
@@ -69,64 +68,83 @@
             <button id="sync-retry-btn" class="new-user-btn">Retry now</button>
         </div>
 
-        <!-- Study Tab -->
+        <!-- Study Tab: setup, then the session, then the summary -->
         <div id="study-tab" class="tab-content active">
-            <div class="study-user-bar">
-                <span id="local-user-controls" class="local-user-controls">
-                    <label for="user-select">Studying as:</label>
-                    <select id="user-select"></select>
+            <div id="study-setup" class="study-setup">
+                <div id="local-user-controls" class="study-group local-user-controls">
+                    <span class="group-label" id="who-label">Who's studying</span>
+                    <div class="people-row">
+                        <div id="user-chips" class="user-chips" role="radiogroup" aria-labelledby="who-label"></div>
+                        <button id="add-user-btn" class="chip chip-add" type="button">+ Add</button>
+                        <button id="manage-people-btn" class="link-btn" type="button">Family members</button>
+                    </div>
                     <span id="new-user-form" class="new-user-form" style="display: none;">
-                        <input type="text" id="new-user-input" placeholder="Name" maxlength="40">
+                        <input type="text" id="new-user-input" placeholder="Name" maxlength="40" aria-label="New person's name">
                         <button id="new-user-save" class="new-user-btn primary">Add</button>
                         <button id="new-user-cancel" class="new-user-btn">Cancel</button>
                     </span>
-                </span>
-            </div>
-
-            <div class="stats">
-                <div class="stat-item">
-                    <span class="stat-label">Total Cards:</span>
-                    <span id="total-cards" class="stat-value">0</span>
                 </div>
-                <div class="stat-item">
-                    <span class="stat-label">Reviewed Today:</span>
-                    <span id="reviewed-today" class="stat-value">0</span>
-                </div>
-            </div>
 
-            <div id="no-cards-message" class="message">
-                <p>No flashcards yet! Go to "Manage Cards" to add some.</p>
-            </div>
-
-            <div id="study-options" class="study-options" style="display: none;">
-                <div id="category-filter" class="category-filter-inline" style="display: none;">
-                    <div id="category-checkboxes" class="category-checkboxes">
-                        <!-- Category checkboxes will be dynamically added here -->
+                <div class="stats">
+                    <div class="stat-item">
+                        <span class="stat-label">Total Cards:</span>
+                        <span id="total-cards" class="stat-value">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Reviewed Today:</span>
+                        <span id="reviewed-today" class="stat-value">0</span>
                     </div>
                 </div>
-                
-                <div class="session-options-inline">
+
+                <div id="no-cards-message" class="message">
+                    <p>No flashcards yet! Go to "My cards" to add some.</p>
+                </div>
+
+                <div id="study-options" class="study-options" style="display: none;">
+                    <div id="category-filter" class="category-filter-inline" style="display: none;">
+                        <span class="group-label">Topics</span>
+                        <div id="category-checkboxes" class="category-checkboxes">
+                            <!-- Topic chips are added here -->
+                        </div>
+                    </div>
+
+                    <div class="study-group">
+                        <span class="group-label">Direction</span>
+                        <div class="direction-selector">
+                            <button id="direction-bg-en" class="direction-btn active">Bulgarian → English</button>
+                            <button id="direction-en-bg" class="direction-btn">English → Bulgarian</button>
+                        </div>
+                    </div>
+
+                    <div class="study-group">
+                        <span class="group-label">How many cards</span>
+                        <div id="limit-options" class="limit-options" role="radiogroup" aria-label="How many cards">
+                            <button type="button" class="chip" data-limit="5">5</button>
+                            <button type="button" class="chip" data-limit="10">10</button>
+                            <button type="button" class="chip" data-limit="20">20</button>
+                            <button type="button" class="chip" data-limit="all">All</button>
+                        </div>
+                    </div>
+
                     <label class="session-option-checkbox">
                         <input type="checkbox" id="shuffle-checkbox">
-                        <span>Shuffle cards</span>
-                    </label>
-                    
-                    <label class="session-option-input">
-                        <span>Card limit:</span>
-                        <input type="number" id="card-limit-input" min="1" value="10">
+                        <span>Shuffle</span>
                     </label>
                 </div>
-                
-                <div class="direction-selector">
-                    <button id="direction-bg-en" class="direction-btn active">Bulgarian → English</button>
-                    <button id="direction-en-bg" class="direction-btn">English → Bulgarian</button>
-                </div>
+
+                <button id="start-session-btn" class="btn btn-start-session" style="display: none;">Start</button>
             </div>
 
-            <button id="start-session-btn" class="btn btn-start-session" style="display: none;">Start Study Session</button>
+            <div id="card-container" class="card-container study-session" style="display: none;">
+                <div class="session-top">
+                    <button id="end-session-btn" class="session-end-btn" aria-label="End session" title="End session">✕</button>
+                    <div class="session-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="session-progress">
+                        <div id="session-progress-fill" class="session-progress-fill"></div>
+                    </div>
+                    <span id="card-position" class="card-position">1 of 1</span>
+                </div>
 
-            <div id="card-container" class="card-container" style="display: none;">
-                <div class="flashcard" id="flashcard">
+                <div class="flashcard" id="flashcard" role="button" tabindex="0" aria-label="Flashcard. Tap to flip.">
                     <div class="card-inner">
                         <div class="card-front">
                             <div class="card-language" id="card-front-lang">Bulgarian</div>
@@ -134,23 +152,57 @@
                         </div>
                         <div class="card-back">
                             <div class="card-language" id="card-back-lang">English</div>
+                            <div class="card-question" id="card-back-question"></div>
                             <div class="card-text" id="card-back-text"></div>
                         </div>
                     </div>
+                    <button id="speak-btn" class="speak-btn" type="button" aria-label="Read aloud" title="Read aloud">
+                        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"></path></svg>
+                    </button>
                 </div>
 
-                <div class="controls">
-                    <button id="prev-btn" class="btn btn-secondary">← Previous</button>
-                    <button id="flip-btn" class="btn btn-primary">Flip Card</button>
-                    <span id="card-position" class="card-position">1 / 1</span>
-                    <button id="next-btn" class="btn btn-secondary">Next →</button>
-                    <button id="easy-btn" class="btn btn-easy" style="display: none;">Easy ✓</button>
-                    <button id="review-btn" class="btn btn-review" style="display: none;">Review Again ↻</button>
-                    <button id="bury-btn" class="btn btn-bury" style="display: none;">Bury ⏸</button>
+                <div class="session-actions">
+                    <button id="flip-btn" class="btn btn-primary btn-show-answer">Show answer</button>
+                    <div class="answer-buttons">
+                        <button id="review-btn" class="btn btn-review" style="display: none;">Again <kbd>2</kbd></button>
+                        <button id="easy-btn" class="btn btn-easy" style="display: none;">Got it <kbd>1</kbd></button>
+                    </div>
+                    <div class="session-links">
+                        <button id="prev-btn" class="link-btn">← Previous</button>
+                        <button id="next-btn" class="link-btn">Next →</button>
+                        <button id="bury-btn" class="link-btn btn-bury" style="display: none;">Skip for now <kbd>3</kbd> →</button>
+                    </div>
                 </div>
-
-                <button id="end-session-btn" class="btn btn-end-session" style="display: none;">End Session</button>
             </div>
+
+            <div id="study-summary" class="study-summary" style="display: none;">
+                <h2 id="summary-title" class="summary-title">Nice work!</h2>
+                <div class="summary-tiles">
+                    <div class="summary-tile"><span id="summary-got-it" class="summary-value">0</span><span class="summary-label">Got it</span></div>
+                    <div class="summary-tile"><span id="summary-practice" class="summary-value">0</span><span class="summary-label">To practice</span></div>
+                    <div class="summary-tile"><span id="summary-time" class="summary-value">0 sec</span><span class="summary-label">Time</span></div>
+                </div>
+                <button id="practice-missed-btn" class="btn btn-start-session" style="display: none;">Practice the 0 I missed</button>
+                <button id="back-to-start-btn" class="btn btn-secondary">Back to start</button>
+            </div>
+        </div>
+
+        <!-- Family members screen (opened from the account menu) -->
+        <div id="family-tab" class="tab-content">
+            <button id="family-back-btn" class="link-btn family-back">← Back</button>
+            <h2 class="family-title">Family members</h2>
+            <p class="family-note">Everyone who studies here. Each person's study time is kept under their name.</p>
+            <ul id="family-list" class="family-list"></ul>
+            <div id="family-confirm" class="family-confirm" role="alertdialog" aria-live="assertive" hidden>
+                <p id="family-confirm-text"></p>
+                <button id="family-confirm-yes" class="btn btn-danger">Remove</button>
+                <button id="family-confirm-no" class="btn btn-secondary">Keep</button>
+            </div>
+            <form id="family-add-form" class="family-add-form">
+                <input type="text" id="family-add-input" placeholder="Name" maxlength="40" aria-label="Name of the person to add">
+                <button type="submit" id="family-add-btn" class="btn btn-primary">Add a person</button>
+            </form>
+            <p id="family-error" class="family-error" role="alert" hidden></p>
         </div>
 
         <!-- Stats Tab -->

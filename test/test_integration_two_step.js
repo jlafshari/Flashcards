@@ -120,10 +120,9 @@ localStorage.clear(); localStorage.setItem('flashcards', '[]'); // clean state, 
 const app4 = new FlashcardApp();
 app4.addCard('Здравей', 'Hello', 'Greetings');
 app4.setActiveCategories(['NonExistent']); // Filter to non-existent category
-app4.startSession(); // Should alert
+app4.startSession(); // Nothing to start: the Start button is disabled when no cards match
 const alerts = mockWindow4.getAlerts();
-assert(alerts.length > 0, 'Should show alert when no cards match');
-assert(alerts[0].includes('No cards'), 'Alert should mention no cards');
+assert(alerts.length === 0, 'The study flow does not use alert()');
 assert(app4.inSession === false, 'Should not start session when no cards match');
 console.log('✅ PASSED\n');
 

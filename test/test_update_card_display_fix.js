@@ -215,7 +215,7 @@ test('updateCardDisplay uses sessionCards when not in session', () => {
     
     // Verify the first card is displayed
     assertEquals(mockDOM['card-front-text'].textContent, 'Card1', 'Should display first card');
-    assertEquals(mockDOM['card-position'].textContent, '1 / 3', 'Should show correct position');
+    assertEquals(mockDOM['card-position'].textContent, '1 of 3', 'Should show correct position');
 });
 
 test('updateCardDisplay uses getFilteredCards when in session with review queue', () => {
@@ -239,7 +239,7 @@ test('updateCardDisplay uses getFilteredCards when in session with review queue'
     // With getFilteredCards, the order should be: Card2, Card3, Card1 (queued at end)
     // So position 1 should show Card2, not Card1
     assertEquals(mockDOM['card-front-text'].textContent, 'Card2', 'Should display Card2 (first non-queued card)');
-    assertEquals(mockDOM['card-position'].textContent, '1 / 3', 'Should show position 1 of 3');
+    assertEquals(mockDOM['card-position'].textContent, '1 of 3', 'Should show position 1 of 3');
 });
 
 test('updateCardDisplay shows queued card at the end in session', () => {
@@ -250,7 +250,7 @@ test('updateCardDisplay shows queued card at the end in session', () => {
     
     // At position 3, we should see Card1 (the queued card)
     assertEquals(mockDOM['card-front-text'].textContent, 'Card1', 'Should display Card1 (the queued card) at the end');
-    assertEquals(mockDOM['card-position'].textContent, '3 / 3', 'Should show position 3 of 3');
+    assertEquals(mockDOM['card-position'].textContent, '3 of 3', 'Should show position 3 of 3');
 });
 
 test('updateCardDisplay handles multiple queued cards in order', () => {
