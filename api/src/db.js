@@ -15,6 +15,7 @@ const COLLECTIONS = {
     cards: 'cards',
     sessions: 'studySessions',
     preferences: 'preferences',
+    people: 'people',
     users: 'users'
 };
 
@@ -169,6 +170,7 @@ function toCard(doc) {
 function toSession(doc) {
     return {
         clientId: doc.clientId,
+        user: doc.user || 'Guest', // sessions saved before people existed count as Guest
         date: doc.date,
         startedAt: doc.startedAt ?? null,
         seconds: doc.seconds,
@@ -204,6 +206,7 @@ export class MongoRepo {
         this.cards = db.collection(COLLECTIONS.cards);
         this.sessions = db.collection(COLLECTIONS.sessions);
         this.preferences = db.collection(COLLECTIONS.preferences);
+        this.people = db.collection(COLLECTIONS.people);
         this.users = db.collection(COLLECTIONS.users);
     }
 
@@ -354,5 +357,31 @@ export class MongoRepo {
     async setPreferences(userId, prefs) {
         await this.preferences.replaceOne({ _id: userId }, { _id: userId, ...prefs }, { upsert: true });
         return prefs;
+    }
+
+    // People: one document per account holding the names of everyone studying, besides Guest
+    async getPeople(userId) {
+        const doc = await this.people.findOne({ _id: userId });
+        return doc ? doc.names : null;
+    }
+
+    async setPeople(userId, names) {
+        await this.people.replaceOne({ _id: userId }, { _id: userId, names }, { upsert: true });
+        return names;
+    }
+
+    // Changes the name in the list and on every session of that person in one transaction, so
+    // their history never ends up under a name that is no longer in the list
+    async renamePerson(userId, from, to, names) {
+        const session = this.client.startSession();
+        try {
+            await session.withTransaction(async () => {
+                await this.people.replaceOne({ _id: userId }, { _id: userId, names }, { upsert: true, session });
+                await this.sessions.updateMany({ userId, user: from }, { $set: { user: to } }, { session });
+            });
+        } finally {
+            await session.endSession();
+        }
+        return names;
     }
 }

@@ -7,7 +7,7 @@ import { bearerAuth } from './auth.js';
 import { DuplicateError } from './db.js';
 import {
     ValidationError, MAX_BODY_BYTES, cardClientId, validateCard, validateCardPatch, validateCards,
-    validateSession, validateSessions, validatePreferences, defaultPreferences, shiftDateKey
+    validateSession, validateSessions, validatePreferences, validatePeople, validateRename, MAX_PEOPLE, defaultPreferences, shiftDateKey
 } from './validate.js';
 
 export const STUDY_HISTORY_DAYS = 365;
@@ -29,12 +29,13 @@ function executionContext(c) {
 }
 
 async function loadState(repo, userId, now) {
-    const [cards, studySessions, preferences] = await Promise.all([
+    const [cards, studySessions, preferences, people] = await Promise.all([
         repo.listCards(userId),
         repo.listSessions(userId, shiftDateKey(now, -STUDY_HISTORY_DAYS)),
-        repo.getPreferences(userId)
+        repo.getPreferences(userId),
+        repo.getPeople(userId)
     ]);
-    return { cards, studySessions, preferences: preferences ?? defaultPreferences() };
+    return { cards, studySessions, preferences: preferences ?? defaultPreferences(), people: people ?? [] };
 }
 
 /**
@@ -149,6 +150,32 @@ export function createApp({ verifyToken, openRepo, allowedOrigins = [], fetchUse
         return c.json(session, 201);
     });
 
+    // The people who study in this account, besides Guest (who is built in). Replaces the list;
+    // anyone left out keeps their past sessions, which still count towards Everyone.
+    app.put('/people', async c => {
+        const body = await readJson(c);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ValidationError('Body must be an object');
+        const people = validatePeople(body.people);
+        await c.get('repo').setPeople(c.get('userId'), people);
+        return c.json({ people });
+    });
+
+    // Renames one person and the `user` on all their sessions together
+    app.post('/people/rename', async c => {
+        const { from, to } = validateRename(await readJson(c));
+        const repo = c.get('repo');
+        const userId = c.get('userId');
+        const people = (await repo.getPeople(userId)) ?? [];
+        const index = people.findIndex(name => name === from);
+        if (index === -1) return c.json({ error: `${from} is not in the people list` }, 404);
+        if (people.some((name, i) => i !== index && name.toLowerCase() === to.toLowerCase())) {
+            throw new DuplicateError(`${to} is already in the people list`);
+        }
+        const renamed = people.map((name, i) => (i === index ? to : name));
+        await repo.renamePerson(userId, from, to, renamed);
+        return c.json({ people: renamed });
+    });
+
     app.put('/preferences', async c => {
         const prefs = validatePreferences(await readJson(c));
         await c.get('repo').setPreferences(c.get('userId'), prefs);
@@ -169,6 +196,19 @@ export function createApp({ verifyToken, openRepo, allowedOrigins = [], fetchUse
         const addedCards = await repo.addCards(userId, cards);
         const addedSessions = await repo.addSessions(userId, sessions);
 
+        // Merge the browser's people into the account's list (case-insensitive, capped)
+        const existingPeople = (await repo.getPeople(userId)) ?? [];
+        const known = new Set(existingPeople.map(name => name.toLowerCase()));
+        const mergedPeople = [...existingPeople];
+        for (const name of validatePeople(body.people ?? [], { strict: false })) {
+            if (mergedPeople.length >= MAX_PEOPLE) break;
+            if (known.has(name.toLowerCase())) continue;
+            known.add(name.toLowerCase());
+            mergedPeople.push(name);
+        }
+        const addedPeople = mergedPeople.length - existingPeople.length;
+        if (addedPeople > 0) await repo.setPeople(userId, mergedPeople);
+
         let preferencesApplied = false;
         if (body.preferences && typeof body.preferences === 'object' && !(await repo.getPreferences(userId))) {
             try {
@@ -188,6 +228,7 @@ export function createApp({ verifyToken, openRepo, allowedOrigins = [], fetchUse
             imported: {
                 cards: addedCards,
                 studySessions: addedSessions,
+                people: addedPeople,
                 preferencesApplied,
                 skipped: { cards: skippedCards, studySessions: skippedSessions }
             }

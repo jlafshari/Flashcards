@@ -140,6 +140,7 @@ function fromApiCard(card) {
 function toApiSession(session) {
     return {
         clientId: session.id,
+        user: session.user || DEFAULT_USER,
         date: session.date,
         startedAt: session.startedAt || null,
         seconds: session.seconds,
@@ -147,10 +148,10 @@ function toApiSession(session) {
     };
 }
 
-function fromApiSession(session, user) {
+function fromApiSession(session) {
     return {
         id: session.clientId,
-        user,
+        user: typeof session.user === 'string' && session.user.trim() ? session.user : DEFAULT_USER,
         date: session.date,
         startedAt: session.startedAt || null,
         seconds: Number(session.seconds) || 0,
@@ -202,6 +203,12 @@ class ApiStorageAdapter extends LocalStorageAdapter {
         if (op.kind === 'preferences') {
             this.queue = this.queue.filter(queued => queued.kind !== 'preferences');
         }
+        // The same goes for the people list, but never across a queued rename: the rename needs
+        // the list as it was before it
+        if (op.kind === 'people') {
+            const lastRename = this.queue.map(queued => queued.kind).lastIndexOf('rename');
+            this.queue = this.queue.filter((queued, index) => queued.kind !== 'people' || index < lastRename);
+        }
         this.queue.push(op);
         this.saveQueue();
         return this.flush();
@@ -236,6 +243,16 @@ class ApiStorageAdapter extends LocalStorageAdapter {
     appendSession(session, sessions) {
         super.saveSessions(sessions);
         return this.enqueue({ kind: 'session', method: 'POST', path: '/sessions', body: toApiSession(session) });
+    }
+
+    // `people` is everyone studying in this account except Guest, who is built in
+    savePeople(people) {
+        return this.enqueue({ kind: 'people', method: 'PUT', path: '/people', body: { people } });
+    }
+
+    // Renames in the account's list and on that person's sessions together, in one request
+    renamePerson(from, to) {
+        return this.enqueue({ kind: 'rename', method: 'POST', path: '/people/rename', body: { from, to } });
     }
 
     savePreferences(prefs) {
@@ -523,13 +540,7 @@ class FlashcardApp {
 
     // Study profiles: several people can share one copy of the app, each with their own study time
     loadUsers() {
-        // A signed-in account is the only person studying; the local profiles stay with Guest mode
-        if (this.account) {
-            this.users = [this.account.name];
-            this.currentUser = this.account.name;
-            return;
-        }
-
+        // The storage decides whose list this is: this browser's, or a signed-in account's cached copy
         let users = [];
         const stored = this.storage.getItem('studyUsers');
         if (stored) {
@@ -544,8 +555,8 @@ class FlashcardApp {
                 // Unreadable list: fall back to the default profile below
             }
         }
-        if (users.length === 0) {
-            users = [DEFAULT_USER];
+        if (users.length === 0 || (this.account && !users.includes(DEFAULT_USER))) {
+            users.unshift(DEFAULT_USER); // Guest is built in
         }
         this.users = users;
 
@@ -555,9 +566,18 @@ class FlashcardApp {
     }
 
     saveUsers() {
-        if (this.account) return;
         this.storage.setItem('studyUsers', JSON.stringify(this.users));
         this.storage.setItem('currentUser', this.currentUser);
+    }
+
+    // Everyone studying except Guest, as the account's people list holds them
+    people() {
+        return this.users.filter(name => name !== DEFAULT_USER);
+    }
+
+    // A signed-in account keeps the list on the server so every device sees the same people
+    syncPeople() {
+        if (this.storage.isRemote) this.storage.savePeople(this.people());
     }
 
     addUser(name) {
@@ -569,6 +589,7 @@ class FlashcardApp {
         const user = existing || trimmed;
         if (!existing) {
             this.users.push(user);
+            this.syncPeople();
         }
         this.setCurrentUser(user);
         return user;
@@ -1293,10 +1314,6 @@ class FlashcardApp {
     }
 
     updateUserSelect() {
-        const localControls = document.getElementById('local-user-controls');
-        if (localControls && localControls.style) {
-            localControls.style.display = this.account ? 'none' : '';
-        }
         this.updateAccountBar();
 
         const select = document.getElementById('user-select');
@@ -1678,11 +1695,6 @@ class FlashcardApp {
                 button.classList.toggle('active', this.statsRangeDays === days);
             }
         });
-
-        const filter = document.getElementById('stats-user-filter');
-        if (filter && filter.style) {
-            filter.style.display = this.account ? 'none' : '';
-        }
 
         const select = document.getElementById('stats-user-select');
         if (!select) return;
@@ -2422,6 +2434,9 @@ class FlashcardApp {
 
         const activeCategories = parseList(guest.getItem('activeCategories'));
         const cardLimit = parseInt(guest.getItem('cardLimit'));
+        const people = parseList(guest.getItem('studyUsers'))
+            .filter(name => typeof name === 'string' && name.trim() && name.trim() !== DEFAULT_USER)
+            .map(name => name.trim());
         const preferences = {
             studyDirection: guest.getItem('studyDirection') || 'bg-en',
             activeCategories: activeCategories.length > 0 ? activeCategories : null,
@@ -2433,6 +2448,7 @@ class FlashcardApp {
         return this.storage.migrate({
             cards: cards.map(toApiCard),
             studySessions: sessions.map(toApiSession),
+            people,
             preferences
         });
     }
@@ -2441,8 +2457,13 @@ class FlashcardApp {
         if (!state || !this.account) return;
         this.cards = (state.cards || []).map(fromApiCard);
         this.lastCardId = this.cards.reduce((max, card) => Math.max(max, Number(card.id) || 0), 0);
-        this.studySessions = (state.studySessions || []).map(session => fromApiSession(session, this.account.name));
+        this.studySessions = (state.studySessions || []).map(fromApiSession);
         this.pruneStudySessions();
+        if (Array.isArray(state.people)) {
+            this.users = [DEFAULT_USER, ...state.people.filter(name => name !== DEFAULT_USER)];
+            if (!this.users.includes(this.currentUser)) this.currentUser = DEFAULT_USER;
+            this.saveUsers();
+        }
         this.applyPreferences(state.preferences);
         // Cache the account's data so the next load shows it before the API answers
         this.storage.saveCards(this.cards);

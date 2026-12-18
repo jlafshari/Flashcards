@@ -22,13 +22,39 @@ await test('POST /sessions accepts the app\'s `id` and a null startedAt', async 
     assertEquals(res.status, 201);
     assertEquals(res.json.clientId, 'legacy-1');
     assertEquals(res.json.startedAt, null);
-    assert(!('user' in res.json), 'local user name is not stored');
+    assertEquals(res.json.user, 'Guest');
+});
+
+await test('POST /sessions stores and returns the person who studied', async () => {
+    const res = await request('POST', '/sessions', { token: 'alice', body: sampleSession({ clientId: 'maria-1', user: '  Maria ' }) });
+    assertEquals(res.status, 201);
+    assertEquals(res.json.user, 'Maria');
+    const boot = await request('GET', '/bootstrap', { token: 'alice' });
+    assertEquals(boot.json.studySessions.find(s => s.clientId === 'maria-1').user, 'Maria');
+});
+
+await test('POST /sessions counts a missing or blank user as Guest and rejects bad ones', async () => {
+    let res = await request('POST', '/sessions', { token: 'alice', body: sampleSession({ clientId: 'nouser', user: undefined }) });
+    assertEquals(res.json.user, 'Guest');
+    res = await request('POST', '/sessions', { token: 'alice', body: sampleSession({ clientId: 'blank', user: '   ' }) });
+    assertEquals(res.json.user, 'Guest');
+    res = await request('POST', '/sessions', { token: 'alice', body: sampleSession({ clientId: 'num', user: 5 }) });
+    assertEquals(res.status, 400);
+    res = await request('POST', '/sessions', { token: 'alice', body: sampleSession({ clientId: 'long', user: 'x'.repeat(101) }) });
+    assertEquals(res.status, 400);
+});
+
+await test('a session saved before people existed is returned as Guest', async () => {
+    const stored = await repo.appendSession('auth0|alice', { clientId: 'legacy-nouser', date: '2026-11-02', startedAt: null, seconds: 5, cards: 0 });
+    assert(stored, 'stored');
+    const boot = await request('GET', '/bootstrap', { token: 'alice' });
+    assertEquals(boot.json.studySessions.find(s => s.clientId === 'legacy-nouser').user, 'Guest');
 });
 
 await test('POST /sessions is idempotent on clientId', async () => {
     await request('POST', '/sessions', { token: 'alice', body: sampleSession({ seconds: 999 }) });
     const res = await request('GET', '/bootstrap', { token: 'alice' });
-    assertEquals(res.json.studySessions.length, 2);
+    assertEquals(res.json.studySessions.filter(s => s.clientId === sampleSession().clientId).length, 1);
     assertEquals(res.json.studySessions.find(s => s.clientId === sampleSession().clientId).seconds, 300);
 });
 
