@@ -20,19 +20,19 @@ function position() {
     return mockDOM['card-position'].textContent;
 }
 
-test('session starts at 1 / N', () => {
+test('session starts at 1 of N', () => {
     startSession(3);
-    assertEquals(position(), '1 / 3');
+    assertEquals(position(), '1 of 3');
 });
 
 test('reviewing a card again a second time keeps the total', () => {
     const app = startSession(2);
     app.markForReview(); // card 1 moves to the end; card 2 shown
-    assertEquals(position(), '1 / 2');
+    assertEquals(position(), '1 of 2');
     app.markEasy(); // card 1 shown again
-    assertEquals(position(), '2 / 2');
+    assertEquals(position(), '2 of 2');
     app.markForReview(); // card 1 reviewed again a second time
-    assertEquals(position(), '2 / 2');
+    assertEquals(position(), '2 of 2');
     assertEquals(app.getFilteredCards()[app.currentCardIndex].id, 1);
 });
 
@@ -41,28 +41,28 @@ test('reviewing again repeatedly with other cards keeps the total', () => {
     app.markForReview(); // 2, 3, 1
     app.markEasy();
     app.markEasy(); // card 1 again
-    assertEquals(position(), '3 / 3');
+    assertEquals(position(), '3 of 3');
     app.markForReview();
     app.markForReview();
-    assertEquals(position(), '3 / 3');
+    assertEquals(position(), '3 of 3');
 });
 
 test('burying a card keeps the total and advances the position', () => {
     const app = startSession(5);
     app.markEasy();
-    assertEquals(position(), '2 / 5');
+    assertEquals(position(), '2 of 5');
     app.markBuried();
-    assertEquals(position(), '3 / 5');
+    assertEquals(position(), '3 of 5');
     assertEquals(app.getFilteredCards()[app.currentCardIndex].id, 3);
     app.markEasy();
     app.markEasy();
-    assertEquals(position(), '5 / 5');
+    assertEquals(position(), '5 of 5');
 });
 
-test('burying the first card shows 2 / N', () => {
+test('burying the first card shows 2 of N', () => {
     const app = startSession(3);
     app.markBuried();
-    assertEquals(position(), '2 / 3');
+    assertEquals(position(), '2 of 3');
 });
 
 finish();

@@ -101,7 +101,7 @@ test('choosing "+ New user..." opens the name field and leaves the picker alone'
     app.handleUserSelect('__new__');
 
     assertEquals(mockDOM['new-user-form'].style.display, 'inline-flex');
-    assertEquals(mockDOM['user-select'].value, 'Guest', 'the picker should stay on the current user');
+    assert(/class="chip person-chip selected"[^>]*data-user="Guest"/.test(mockDOM['user-chips'].innerHTML), 'the picker should stay on the current user');
     assertEquals(app.currentUser, 'Guest');
 });
 
@@ -133,7 +133,7 @@ test('cancelling leaves the current user selected', () => {
     app.hideNewUserForm();
 
     assertEquals(app.currentUser, 'Maria');
-    assertEquals(mockDOM['user-select'].value, 'Maria');
+    assert(/class="chip person-chip selected"[^>]*data-user="Maria"/.test(mockDOM['user-chips'].innerHTML), 'Maria stays selected');
     assertEquals(mockDOM['new-user-form'].style.display, 'none');
 });
 

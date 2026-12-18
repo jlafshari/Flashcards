@@ -53,7 +53,12 @@ console.log('✓ visibilitychange event listener present\n');
 console.log('Test 7: Verify pause/resume logic in visibility handler');
 const visibilitySection = appCode.match(/addEventListener\('visibilitychange'[\s\S]{0,1000}?\}\);/);
 assert(visibilitySection, 'Should have visibilitychange listener');
-const visibilityCode = visibilitySection[0];
+// The handler pauses and resumes through pauseSession() and resumeSession(), which hold the timing code
+const pauseHelpers = appCode.match(/    pauseSession\(reason\) \{[\s\S]*?\n    isSessionComplete/);
+assert(pauseHelpers, 'Should have pauseSession and resumeSession');
+assert(visibilitySection[0].includes("this.pauseSession('hidden')") && visibilitySection[0].includes("this.resumeSession('hidden')"),
+    'Visibility handler should pause and resume the session');
+const visibilityCode = visibilitySection[0] + pauseHelpers[0];
 assert(visibilityCode.includes('if (this.inSession)'), 
     'Should only handle visibility changes during session');
 assert(visibilityCode.includes('this.sessionPauseStart = Date.now()'), 

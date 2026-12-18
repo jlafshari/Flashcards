@@ -149,7 +149,7 @@ test('starting a session with every card buried alerts and does not start', () =
     alerts.length = 0;
     app.startSession();
     assertEquals(app.inSession, false);
-    assertEquals(alerts.length, 1);
+    assertEquals(alerts.length, 0, 'the study flow no longer uses alert()');
 });
 
 test('unburying a card brings it back', () => {
@@ -180,7 +180,9 @@ test('markBuried on the last remaining card ends the session', () => {
     app.startSession();
     app.markBuried();
     assertEquals(app.inSession, false);
-    assert(alerts.some(m => m.startsWith('Session complete!')), 'should show the completion message');
+    assertEquals(alerts.length, 0, 'the study flow no longer uses alert()');
+    assert(app.summary && app.summary.user === 'Guest', 'should show the summary screen');
+    assertEquals(app.summary.gotIt, 0);
 });
 
 finish();
