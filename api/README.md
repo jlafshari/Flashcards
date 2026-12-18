@@ -126,7 +126,8 @@ curl https://flashcards-api.<your-subdomain>.workers.dev/health
 ### 4. GitHub Actions deploys
 
 `.github/workflows/api-deploy.yml` runs the tests on every pull request touching `api/` and
-deploys from `main`. It needs two repository secrets:
+deploys from `main` with `npx wrangler deploy` after `npm ci`, so production is built with the
+same locked wrangler and mongodb as the tests. It needs two repository secrets:
 
 - `CLOUDFLARE_API_TOKEN`: Cloudflare dashboard → My Profile → API Tokens → Create Token →
   "Edit Cloudflare Workers" template.
