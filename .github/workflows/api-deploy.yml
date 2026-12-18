@@ -45,11 +45,23 @@ jobs:
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
     steps:
       - uses: actions/checkout@v4
-      - uses: cloudflare/wrangler-action@v3
+      - uses: actions/setup-node@v4
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: api
-          command: deploy
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      # Deploy with the wrangler and mongodb from package-lock.json, the same build the test job
+      # checks. cloudflare/wrangler-action installs its own wrangler instead, and that build
+      # failed to connect to Atlas in production ("socket.once is not a function").
+      - name: Install dependencies
+        run: npm ci
+      - name: Deploy the Worker
+        run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
