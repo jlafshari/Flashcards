@@ -35,6 +35,10 @@
             <!-- Account (shown only when config.js points at the API) -->
             <div id="account-bar" class="account-bar" data-sync="local" style="display: none;">
                 <span id="header-saved" class="header-saved"></span>
+                <div id="sync-banner" class="sync-banner" style="display: none;" role="status" title="Could not reach your account. Your changes are kept in this browser and will be sent when the connection is back.">
+                    <span class="sync-banner-text">Can't connect</span>
+                    <button id="sync-retry-btn" class="sync-retry-btn" type="button">Retry</button>
+                </div>
                 <button id="account-menu-btn" class="account-menu-btn" aria-haspopup="true" aria-expanded="false" aria-controls="account-menu" aria-label="Family account and sync status">
                     <span class="account-avatar" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c0-4 4-6 8-6s8 2 8 6"></path></svg>
@@ -63,11 +67,6 @@
     </header>
 
     <div class="container">
-        <div id="sync-banner" class="sync-banner" style="display: none;">
-            <span>Could not reach your account. Your changes are kept in this browser and will be sent when the connection is back.</span>
-            <button id="sync-retry-btn" class="new-user-btn">Retry now</button>
-        </div>
-
         <!-- Study Tab: setup, then the session, then the summary -->
         <div id="study-tab" class="tab-content active">
             <div id="study-setup" class="study-setup">
