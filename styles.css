@@ -2161,3 +2161,33 @@ kbd {
         min-width: 44px;
     }
 }
+
+/* Topics: two rows of chips, then a "Show all" toggle, so a long list doesn't fill a phone screen.
+   The padding and negative margin keep the focus ring from being clipped. */
+.group-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+}
+
+.category-summary {
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.category-checkboxes.collapsed {
+    max-height: calc(2 * 44px + 10px + 8px);
+    overflow: hidden;
+    padding: 4px;
+    margin: -4px;
+}
+
+.category-toggle {
+    margin-top: 4px;
+    padding-left: 0;
+}
+
+.category-toggle[hidden] {
+    display: none;
+}

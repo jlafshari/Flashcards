@@ -101,10 +101,14 @@
 
                 <div id="study-options" class="study-options" style="display: none;">
                     <div id="category-filter" class="category-filter-inline" style="display: none;">
-                        <span class="group-label">Topics</span>
-                        <div id="category-checkboxes" class="category-checkboxes">
+                        <div class="group-head">
+                            <span class="group-label">Topics</span>
+                            <span id="category-summary" class="category-summary"></span>
+                        </div>
+                        <div id="category-checkboxes" class="category-checkboxes collapsed">
                             <!-- Topic chips are added here -->
                         </div>
+                        <button id="category-toggle" class="link-btn category-toggle" type="button" aria-controls="category-checkboxes" aria-expanded="false" hidden></button>
                     </div>
 
                     <div class="study-group">

@@ -1698,6 +1698,50 @@ class FlashcardApp {
                 this.handleCategoryFilterChange();
             });
         });
+
+        this.updateCategoryCollapse();
+    }
+
+    // Long topic lists show two rows of chips and a toggle for the rest. The summary says how
+    // many are selected, since some selected chips may be in the hidden part.
+    updateCategoryCollapse() {
+        const container = document.getElementById('category-checkboxes');
+        const toggle = document.getElementById('category-toggle');
+        const summary = document.getElementById('category-summary');
+        // Skip where there is no real DOM (the test mocks)
+        if (!container || !container.classList || typeof container.classList.add !== 'function' ||
+            !toggle || typeof toggle.setAttribute !== 'function') return;
+
+        const total = this.getCategories().length;
+        const selected = this.activeCategories.length === 0 ? total : this.activeCategories.length;
+        if (summary) summary.textContent = selected < total ? `${selected} of ${total} selected` : '';
+
+        if (!this.categoryCollapseBound) {
+            this.categoryCollapseBound = true;
+            toggle.addEventListener('click', () => {
+                this.categoriesExpanded = !this.categoriesExpanded;
+                this.updateCategoryCollapse();
+            });
+            // Tabbing to a chip in the hidden part opens the list so focus is never lost
+            container.addEventListener('focusin', () => {
+                if (!this.categoriesExpanded) {
+                    this.categoriesExpanded = true;
+                    this.updateCategoryCollapse();
+                }
+            });
+            if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+                window.addEventListener('resize', () => this.updateCategoryCollapse());
+            }
+        }
+
+        // Measure with the clamp on, then decide whether a toggle is needed
+        container.classList.add('collapsed');
+        const overflows = container.scrollHeight > container.clientHeight + 1;
+        const needsToggle = overflows || this.categoriesExpanded;
+        container.classList.toggle('collapsed', !this.categoriesExpanded);
+        toggle.hidden = !needsToggle;
+        toggle.setAttribute('aria-expanded', this.categoriesExpanded ? 'true' : 'false');
+        toggle.textContent = this.categoriesExpanded ? 'Show fewer' : `Show all ${total} topics`;
     }
 
     handleCategoryFilterChange() {
