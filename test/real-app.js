@@ -26,6 +26,17 @@ function captureAlerts() {
     return alerts;
 }
 
+// Records the in-app messages (showToast) every app shows from now on
+function captureToasts() {
+    const toasts = [];
+    const original = FlashcardApp.prototype.showToast;
+    FlashcardApp.prototype.showToast = function (text, options) {
+        toasts.push(text);
+        return original.call(this, text, options);
+    };
+    return toasts;
+}
+
 // Minimal test harness: unlike console.assert, a failure makes the process exit non-zero
 let passed = 0;
 let failed = 0;
@@ -55,4 +66,4 @@ function finish() {
     process.exit(failed ? 1 : 0);
 }
 
-module.exports = { createApp, captureAlerts, test, assert, assertEquals, finish, mockDOM, MockElement };
+module.exports = { createApp, captureAlerts, captureToasts, test, assert, assertEquals, finish, mockDOM, MockElement };

@@ -1,7 +1,9 @@
 // Tests CSV parsing, export, and import against the real FlashcardApp in ../app.js
-const { createApp, captureAlerts, test, assert, assertEquals, finish } = require('./real-app.js');
+const { createApp, captureAlerts, captureToasts, test, assert, assertEquals, finish } = require('./real-app.js');
 
+// Results show as in-app messages; alert() must never be called
 const alerts = captureAlerts();
+const toasts = captureToasts();
 
 // Capture the CSV that exportCards() hands to Blob
 let exported = null;
@@ -15,8 +17,9 @@ global.FileReader = function () {
 };
 
 function importCsv(app, text, replace = false) {
-    alerts.length = 0;
+    toasts.length = 0;
     app.importCards({ text }, replace);
+    assertEquals(alerts, [], 'no alert()');
 }
 
 function cardFields(app) {
@@ -82,12 +85,13 @@ test('escapeCsvField: only quotes fields that need it', () => {
 
 // --- exportCards ---
 
-test('exportCards: alerts and exports nothing when there are no cards', () => {
+test('exportCards: says so and exports nothing when there are no cards', () => {
     const app = createApp();
     exported = null;
-    alerts.length = 0;
+    toasts.length = 0;
     app.exportCards();
-    assertEquals(alerts, ['No cards to export!']);
+    assertEquals(toasts, ['No cards to back up yet']);
+    assertEquals(alerts, []);
     assert(exported === null, 'Should not create a CSV');
 });
 
@@ -106,7 +110,7 @@ test('importCards: reads english, bulgarian, category columns', () => {
     const app = createApp();
     importCsv(app, 'Hello,Здравей,Greetings\nYes,Да');
     assertEquals(cardFields(app), [['Hello', 'Здравей', 'Greetings'], ['Yes', 'Да', '']]);
-    assertEquals(alerts, ['Successfully imported 2 cards']);
+    assertEquals(toasts, ['Added 2 cards from the file']);
 });
 
 test('importCards: merge keeps existing cards and skips case-insensitive duplicates', () => {
@@ -114,7 +118,7 @@ test('importCards: merge keeps existing cards and skips case-insensitive duplica
     app.addCard('Здравей', 'Hello', 'Greetings');
     importCsv(app, 'HELLO,здравей,greetings\nYes,Да,');
     assertEquals(cardFields(app), [['Hello', 'Здравей', 'Greetings'], ['Yes', 'Да', '']]);
-    assertEquals(alerts, ['Successfully imported 1 card (1 duplicate skipped)']);
+    assertEquals(toasts, ['Added 1 card from the file (1 already there)']);
 });
 
 test('importCards: same text in a different category is not a duplicate', () => {
@@ -129,6 +133,23 @@ test('importCards: replace discards existing cards', () => {
     app.addCard('Старо', 'Old', '');
     importCsv(app, 'New,Ново', true);
     assertEquals(cardFields(app), [['New', 'Ново', '']]);
+    assertEquals(toasts, ['Replaced your cards with 1 card from the file']);
+});
+
+test('importCards: replace with a file of no usable cards keeps the cards you have', () => {
+    const app = createApp();
+    app.addCard('Старо', 'Old', '');
+    importCsv(app, 'onlyone\n,Празно', true);
+    assertEquals(cardFields(app), [['Old', 'Старо', '']]);
+    assertEquals(toasts.length, 1);
+});
+
+test('importCards: merging a file whose cards are all there already says so', () => {
+    const app = createApp();
+    app.addCard('Да', 'Yes', '');
+    importCsv(app, 'Yes,Да');
+    assertEquals(app.cards.length, 1);
+    assertEquals(toasts, ['No new cards: all 1 are already in your list']);
 });
 
 test('importCards: skips rows with fewer than 2 columns or blank fields', () => {
@@ -137,11 +158,11 @@ test('importCards: skips rows with fewer than 2 columns or blank fields', () => 
     assertEquals(cardFields(app), [['Good', 'Добре', '']]);
 });
 
-test('importCards: empty file alerts and leaves cards untouched', () => {
+test('importCards: empty file says so and leaves cards untouched', () => {
     const app = createApp();
     app.addCard('Да', 'Yes', '');
     importCsv(app, '');
-    assertEquals(alerts, ['CSV file is empty!']);
+    assertEquals(toasts, ['That file has no cards in it']);
     assertEquals(app.cards.length, 1);
 });
 

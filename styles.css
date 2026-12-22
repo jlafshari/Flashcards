@@ -485,38 +485,11 @@ h1, h2, h3 {
     background: #991B1B;
 }
 
-.btn-edit {
-    background: var(--accent);
-    color: white;
-    padding: 8px 16px;
-    font-size: 0.9em;
-}
 
-.btn-edit:hover {
-    background: var(--accent-hover);
-}
 
-.btn-save {
-    background: #4caf50;
-    color: white;
-    padding: 8px 16px;
-    font-size: 0.9em;
-}
 
-.btn-save:hover {
-    background: #45a049;
-}
 
-.btn-cancel {
-    background: var(--muted);
-    color: white;
-    padding: 8px 16px;
-    font-size: 0.9em;
-}
 
-.btn-cancel:hover {
-    background: #777;
-}
 
 .btn-easy {
     background: var(--accent);
@@ -563,18 +536,7 @@ h1, h2, h3 {
     cursor: not-allowed;
 }
 
-.btn-unbury {
-    background: #2196f3;
-    color: white;
-    padding: 8px 16px;
-    font-size: 0.9em;
-}
 
-.btn-unbury:hover {
-    background: #1976d2;
-    transform: translateY(-2px);
-    box-shadow: 0 5px 15px rgba(33, 150, 243, 0.4);
-}
 
 /* Button press animation */
 @keyframes button-press {
@@ -669,190 +631,6 @@ h1, h2, h3 {
     transform: translateY(-2px);
 }
 
-/* Import/Export Section */
-.import-export-section {
-    background: var(--surface-muted);
-    padding: 15px;
-    border-radius: 16px;
-    margin-bottom: 20px;
-}
-
-.import-export-section h2 {
-    margin-bottom: 15px;
-    color: var(--accent);
-}
-
-.import-export-buttons {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-}
-
-.import-export-buttons .btn {
-    flex: 1;
-    min-width: 150px;
-}
-
-/* Manage Category Filter */
-.manage-category-filter {
-    background: var(--surface-muted);
-    padding: 15px;
-    border-radius: 16px;
-    margin-bottom: 20px;
-}
-
-.manage-category-filter h2 {
-    margin-bottom: 15px;
-    color: var(--accent);
-}
-
-/* Form */
-.add-card-form {
-    background: var(--surface-muted);
-    padding: 15px;
-    border-radius: 16px;
-    margin-bottom: 20px;
-}
-
-.add-card-form h2 {
-    margin-bottom: 15px;
-    color: var(--accent);
-}
-
-.form-group {
-    margin-bottom: 15px;
-}
-
-.form-group label {
-    display: block;
-    margin-bottom: 8px;
-    color: var(--text);
-    font-weight: 500;
-}
-
-.form-group input {
-    width: 100%;
-    padding: 12px;
-    font-size: 1em;
-    border: 2px solid var(--border);
-    border-radius: 12px;
-    transition: border-color 0.3s;
-}
-
-.form-group input:focus {
-    border-color: var(--accent);
-}
-
-.form-group-inline {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-}
-
-.form-group-inline input {
-    flex: 1;
-    padding: 12px;
-    font-size: 1em;
-    border: 2px solid var(--border);
-    border-radius: 12px;
-    transition: border-color 0.3s;
-    min-width: 0;
-}
-
-.form-group-inline input:focus {
-    border-color: var(--accent);
-}
-
-.form-group-inline .btn {
-    flex-shrink: 0;
-    white-space: nowrap;
-}
-
-/* Card List */
-.card-list h2 {
-    margin-bottom: 15px;
-    color: var(--accent);
-}
-
-#cards-list {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.card-item {
-    background: var(--surface-muted);
-    padding: 20px;
-    border-radius: 12px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.card-item-buried {
-    background: var(--line);
-}
-
-.card-item-buried .card-item-content {
-    opacity: 0.5; /* Apply opacity to content only, not buttons */
-    text-decoration: line-through;
-    color: var(--muted);
-}
-
-.card-item-content {
-    flex: 1;
-}
-
-.card-item-front {
-    font-weight: bold;
-    color: var(--accent);
-    margin-bottom: 5px;
-}
-
-.card-item-back {
-    color: var(--muted);
-}
-
-.card-item-category {
-    color: var(--muted);
-    font-size: 0.85em;
-    margin-top: 5px;
-    font-style: italic;
-}
-
-.card-item-actions {
-    display: flex;
-    gap: 10px;
-}
-
-/* Buttons in manage cards section should be smaller */
-.card-item-actions .btn {
-    padding: 8px 16px;
-    font-size: 0.9em;
-}
-
-.card-item-edit-form {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    width: 100%;
-}
-
-.card-item-edit-form input {
-    padding: 8px 12px;
-    border: 2px solid var(--border);
-    border-radius: 12px;
-    font-size: 1em;
-}
-
-.card-item-edit-form input:focus {
-    border-color: var(--accent);
-}
-
-.card-item-edit-actions {
-    display: flex;
-    gap: 10px;
-}
 
 @media (max-width: 600px) {
     .container {
@@ -2190,4 +1968,898 @@ kbd {
 
 .category-toggle[hidden] {
     display: none;
+}
+
+/* ---- My cards (phase 4) ---- */
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+body.tab-manage .container {
+    max-width: 1140px;
+}
+
+.cards-layout {
+    display: grid;
+    grid-template-columns: 340px minmax(0, 1fr);
+    grid-template-areas: "side main";
+    gap: 28px;
+    align-items: start;
+}
+
+.cards-main {
+    grid-area: main;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+}
+
+.cards-side {
+    grid-area: side;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    position: sticky;
+    top: 20px;
+}
+
+.cards-head {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+}
+
+.cards-title {
+    font-weight: 800;
+    font-size: 30px;
+    color: var(--text);
+}
+
+.cards-count {
+    font-size: 15px;
+    color: var(--muted);
+}
+
+.btn-add-card {
+    display: none;
+    margin-left: auto;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 22px;
+    background: var(--accent);
+    color: #fff;
+    font-family: var(--font-body);
+    font-weight: 700;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.btn-add-card:hover {
+    background: var(--accent-hover);
+}
+
+.btn-add-card svg {
+    width: 18px;
+    height: 18px;
+}
+
+.cards-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.cards-search {
+    position: relative;
+    display: block;
+    width: 300px;
+    max-width: 100%;
+}
+
+.cards-search svg {
+    position: absolute;
+    left: 14px;
+    top: 13px;
+    width: 18px;
+    height: 18px;
+    color: var(--muted);
+    pointer-events: none;
+}
+
+.cards-search input {
+    width: 100%;
+    height: 44px;
+    padding: 0 14px 0 42px;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    font-family: var(--font-body);
+    font-size: 15px;
+    color: var(--text);
+}
+
+.cards-search input:focus,
+.card-form input:focus {
+    border-color: var(--accent);
+}
+
+.cards-topics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.cards-topics[hidden] {
+    display: none;
+}
+
+.cards-topics .chip,
+.chip-sm {
+    min-height: 36px;
+    padding: 0 14px;
+    font-size: 14px;
+    border-width: 1.5px;
+}
+
+.cards-topics .chip-count {
+    font-weight: 400;
+}
+
+/* The list: a table on wider screens, a column of cards on phones */
+.cards-table {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    overflow: hidden;
+}
+
+.cards-table:has(.cards-list:empty) {
+    display: none;
+}
+
+.cards-list-head,
+.card-row {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2.6fr) minmax(0, 2fr) minmax(150px, 2.4fr);
+    align-items: center;
+}
+
+.cards-list-head {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+}
+
+.cards-list-head span,
+.card-row > span {
+    padding: 0 20px;
+    min-width: 0;
+}
+
+.cards-list {
+    list-style: none;
+}
+
+.card-row {
+    min-height: 52px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--surface-muted);
+    font-size: 15px;
+}
+
+.card-row:last-child {
+    border-bottom: none;
+}
+
+.card-row-bg {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.card-row-en {
+    color: #3D4654;
+    overflow-wrap: anywhere;
+}
+
+.card-row.is-skipped .card-row-bg,
+.card-row.is-skipped .card-row-en {
+    color: var(--muted);
+}
+
+.topic-tag,
+.skipped-tag {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+}
+
+.topic-tag {
+    color: var(--muted);
+    background: var(--surface-muted);
+}
+
+.skipped-tag {
+    margin-left: 6px;
+    color: #7A3E00;
+    background: #FFF4E5;
+    font-weight: 700;
+}
+
+.card-row > .card-row-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 2px;
+    padding: 0 12px;
+}
+
+.icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: none;
+    border-radius: 22px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.icon-btn:hover {
+    background: var(--surface-muted);
+    color: var(--text);
+}
+
+.icon-btn.danger,
+.icon-btn.danger:hover {
+    color: var(--danger);
+}
+
+.icon-btn svg {
+    width: 18px;
+    height: 18px;
+}
+
+.pill-btn {
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1.5px solid var(--accent);
+    border-radius: 18px;
+    background: none;
+    color: var(--accent);
+    font-family: var(--font-body);
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.pill-btn:hover {
+    background: var(--accent-soft);
+}
+
+.row-only-phone {
+    display: none;
+}
+
+.cards-empty {
+    margin: 24px 0;
+    text-align: center;
+    color: var(--muted);
+    font-size: 15px;
+}
+
+.cards-empty[hidden] {
+    display: none;
+}
+
+/* Add / edit form */
+.card-form {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.card-form-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.card-form-head h2 {
+    font-weight: 800;
+    font-size: 20px;
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.card-form input[type="text"] {
+    height: 44px;
+    padding: 0 14px;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    font-family: var(--font-body);
+    font-size: 16px;
+    font-weight: 400;
+    color: var(--text);
+}
+
+.card-form input[hidden] {
+    display: none;
+}
+
+.form-topics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.new-topic-input {
+    margin-top: 6px;
+}
+
+.form-error {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--danger);
+}
+
+.form-error[hidden] {
+    display: none;
+}
+
+.card-form-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.card-form-actions .btn {
+    min-height: 48px;
+    padding: 0 20px;
+    border-radius: 14px;
+    font-weight: 700;
+}
+
+.card-form-actions .btn[hidden],
+.save-another {
+    display: none;
+}
+
+.btn-save-card {
+    font-family: var(--font-display);
+    font-weight: 800 !important;
+    font-size: 16px;
+}
+
+.btn-save-card:hover {
+    transform: none;
+    box-shadow: none;
+}
+
+.key-hint {
+    margin-left: 4px;
+    padding: 1px 6px;
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    border-radius: 6px;
+    font-family: var(--font-body);
+    font-weight: 600;
+    font-size: 12px;
+    opacity: 0.8;
+}
+
+.btn-outline {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    color: var(--text);
+}
+
+.btn-outline:hover {
+    border-color: var(--accent);
+}
+
+.btn-danger-solid {
+    background: var(--danger);
+    color: #fff;
+}
+
+.btn-danger-solid:hover {
+    background: #991B1B;
+}
+
+.sheet-handle,
+.card-form .sheet-close,
+.card-form-backdrop {
+    display: none;
+}
+
+.sheet-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    border: none;
+    border-radius: 22px;
+    background: #EFE9E0;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.sheet-close svg {
+    width: 16px;
+    height: 16px;
+}
+
+/* Backup & import */
+.backup-section {
+    border: 1.5px dashed var(--border);
+    border-radius: 20px;
+    padding: 18px 22px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.backup-section h2 {
+    margin-bottom: 6px;
+    font-family: var(--font-body);
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.backup-link {
+    min-height: 40px;
+    padding: 0;
+    border: none;
+    background: none;
+    text-align: left;
+    font-family: var(--font-body);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--accent);
+    cursor: pointer;
+}
+
+.backup-link:hover {
+    text-decoration: underline;
+}
+
+.backup-link.danger {
+    color: var(--danger);
+}
+
+.cards-backup-btn {
+    display: none;
+    margin-top: 10px;
+    min-height: 52px;
+    border: 1.5px dashed var(--border);
+    border-radius: 14px;
+    background: transparent;
+    color: var(--text);
+    font-family: var(--font-body);
+    font-weight: 700;
+    font-size: 15px;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+}
+
+.cards-backup-btn svg {
+    width: 18px;
+    height: 18px;
+}
+
+/* Panels: card actions, Backup & import and the Replace confirmation */
+.cards-sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.cards-sheet[hidden] {
+    display: none;
+}
+
+.sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(31, 42, 55, 0.45);
+}
+
+.sheet-panel {
+    position: relative;
+    width: 100%;
+    max-width: 460px;
+    background: var(--bg);
+    border-radius: var(--radius-lg);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    box-shadow: 0 16px 40px rgba(31, 42, 55, 0.25);
+}
+
+.cards-sheet .card-form-head h2 {
+    font-size: 22px;
+}
+
+.sheet-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.sheet-option {
+    display: block;
+    width: 100%;
+    min-height: 52px;
+    padding: 12px 14px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    text-align: left;
+    font-family: var(--font-body);
+    color: var(--text);
+    cursor: pointer;
+}
+
+.sheet-option:hover {
+    background: var(--surface-muted);
+}
+
+.sheet-option.danger {
+    color: var(--danger);
+}
+
+.sheet-option.outlined {
+    border: 1.5px solid #FECACA;
+}
+
+.sheet-option-label {
+    display: block;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.sheet-option-help {
+    display: block;
+    margin-top: 2px;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--muted);
+}
+
+.sheet-divider {
+    height: 1px;
+    margin: 6px 0;
+    background: var(--line);
+}
+
+.sheet-text {
+    font-size: 15px;
+    line-height: 1.5;
+}
+
+.inline-link {
+    display: inline;
+    min-height: 0;
+    padding: 0;
+    font-size: inherit;
+    text-decoration: underline;
+}
+
+.sheet-buttons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 6px;
+}
+
+.sheet-buttons .btn {
+    min-height: 52px;
+    padding: 0 16px;
+    border-radius: var(--radius-md);
+    font-weight: 700;
+}
+
+/* Short messages: "Card deleted · Undo" */
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-height: 48px;
+    max-width: calc(100vw - 32px);
+    padding: 0 18px;
+    border-radius: 14px;
+    background: var(--text);
+    color: #fff;
+    font-size: 15px;
+    box-shadow: 0 8px 24px rgba(31, 42, 55, 0.25);
+}
+
+.toast[hidden] {
+    display: none;
+}
+
+.toast span {
+    padding: 12px 0;
+}
+
+.toast-undo {
+    min-height: 44px;
+    padding: 0 12px;
+    margin-right: -10px; /* The button's own padding is the gap at the right edge */
+    border: none;
+    background: none;
+    color: #5EEAD4;
+    font-family: var(--font-body);
+    font-weight: 700;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.toast-undo[hidden] {
+    display: none;
+}
+
+/* Tablets and phones: one column. "Add a card" and "Backup & import" open panels that slide up. */
+@media (max-width: 899px) {
+    .cards-layout {
+        display: block;
+    }
+
+    .cards-side {
+        position: static;
+    }
+
+    .cards-head {
+        align-items: center;
+    }
+
+    .cards-count,
+    .backup-section,
+    .key-hint {
+        display: none;
+    }
+
+    .btn-add-card,
+    .cards-backup-btn {
+        display: flex;
+    }
+
+    body.sheet-open {
+        overflow: hidden;
+    }
+
+    .card-form-backdrop.open {
+        display: block;
+        position: fixed;
+        z-index: 30;
+    }
+
+    .card-form {
+        display: none;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 31;
+        max-width: 640px;
+        margin: 0 auto;
+        max-height: 92vh;
+        overflow-y: auto;
+        padding: 10px 20px calc(24px + env(safe-area-inset-bottom));
+        border: none;
+        border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+        background: var(--bg);
+        gap: 16px;
+    }
+
+    .card-form.open {
+        display: flex;
+        animation: sheet-up 0.2s ease-out;
+    }
+
+    .card-form .card-form-head h2 {
+        font-size: 22px;
+    }
+
+    .card-form input[type="text"] {
+        height: 48px;
+        font-size: 17px;
+        background: var(--surface);
+    }
+
+    .sheet-handle {
+        display: block;
+        width: 40px;
+        height: 5px;
+        border-radius: 3px;
+        background: var(--border);
+        align-self: center;
+    }
+
+    .card-form .sheet-close {
+        display: inline-flex;
+    }
+
+    .save-another {
+        display: block;
+    }
+
+    .card-form-actions .btn-save-card {
+        min-height: 54px;
+        border-radius: var(--radius-md);
+        font-size: 17px;
+    }
+
+    .cards-sheet {
+        align-items: flex-end;
+        padding: 0;
+    }
+
+    .sheet-panel {
+        max-width: 640px;
+        border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+        padding: 10px 20px calc(24px + env(safe-area-inset-bottom));
+        animation: sheet-up 0.2s ease-out;
+    }
+}
+
+/* Phones: a column of cards with a ⋯ menu on each */
+@media (max-width: 600px) {
+    .cards-title {
+        font-size: 28px;
+    }
+
+    .cards-list-head,
+    .row-only-wide {
+        display: none;
+    }
+
+    .row-only-phone {
+        display: inline-flex;
+    }
+
+    .cards-search {
+        width: 100%;
+    }
+
+    /* Topics scroll sideways in one row */
+    .cards-topics {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        width: 100%;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+    }
+
+    .cards-topics .chip {
+        flex-shrink: 0;
+        white-space: nowrap;
+    }
+
+    .cards-table {
+        background: none;
+        border: none;
+        border-radius: 0;
+        overflow: visible;
+    }
+
+    .cards-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .card-row {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-areas:
+            "bg topic actions"
+            "en topic actions";
+        column-gap: 10px;
+        padding: 10px 4px 10px 16px;
+        background: var(--surface);
+        border: 1px solid #F0E9DF;
+        border-radius: 14px;
+    }
+
+    .card-row:last-child {
+        border-bottom: 1px solid #F0E9DF;
+    }
+
+    .card-row > span {
+        padding: 0;
+    }
+
+    .card-row-bg { grid-area: bg; font-size: 17px; }
+    .card-row-en { grid-area: en; font-size: 14px; color: var(--muted); margin-top: 2px; }
+    .card-row-topic { grid-area: topic; }
+    .card-row > .card-row-actions { grid-area: actions; padding: 0; }
+
+    .card-row .icon-btn svg {
+        width: 20px;
+        height: 20px;
+    }
+
+    .sheet-panel {
+        max-width: none;
+    }
+
+    .card-form {
+        max-width: none;
+    }
+
+    .toast {
+        left: 16px;
+        right: 16px;
+        bottom: calc(84px + env(safe-area-inset-bottom));
+        transform: none;
+        max-width: none;
+        justify-content: space-between;
+    }
+}
+
+@keyframes sheet-up {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .card-form.open,
+    .sheet-panel {
+        animation: none;
+    }
+}
+
+.field-hint {
+    font-weight: 400;
+    color: var(--muted);
 }
