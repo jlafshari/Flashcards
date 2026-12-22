@@ -1,5 +1,5 @@
 // Tests adding, editing, deleting, and burying cards against the real FlashcardApp in ../app.js
-const { createApp, captureAlerts, test, assert, assertEquals, finish, mockDOM, MockElement } = require('./real-app.js');
+const { createApp, captureAlerts, test, assert, assertEquals, finish, mockDOM } = require('./real-app.js');
 
 const alerts = captureAlerts();
 
@@ -7,13 +7,10 @@ function storedCards() {
     return JSON.parse(localStorage.getItem('flashcards'));
 }
 
-// saveEdit() reads its inputs by id; give it elements with the values to read
-function setEditInputs(id, bulgarian, english, category) {
-    for (const [field, value] of [['bulgarian', bulgarian], ['english', english], ['category', category]]) {
-        const input = new MockElement(`edit-${field}-${id}`);
-        input.value = value;
-        mockDOM[`edit-${field}-${id}`] = input;
-    }
+// The add/edit form reads these inputs
+function setFormInputs(bulgarian, english) {
+    mockDOM['bulgarian-input'].value = bulgarian;
+    mockDOM['english-input'].value = english;
 }
 
 // --- addCard ---
@@ -98,24 +95,29 @@ test('startEditCard ignores an unknown id', () => {
     assertEquals(app.editingCardId, null);
 });
 
-test('saveEdit applies the edit and closes the editor', () => {
+test('saving the form while editing applies the edit and closes the editor', () => {
     const app = createApp();
-    const a = app.addCard('а', 'a');
+    const a = app.addCard('а', 'a', 'Cat');
     app.startEditCard(a.id);
-    setEditInputs(a.id, ' ново ', ' new ', ' Cat ');
-    app.saveEdit(a.id);
+    assertEquals([mockDOM['bulgarian-input'].value, mockDOM['english-input'].value, app.formTopic], ['а', 'a', 'Cat'],
+        'the form is filled with the card');
+    setFormInputs(' ново ', ' new ');
+    app.saveCardForm();
     assertEquals([app.cards[0].bulgarian, app.cards[0].english, app.cards[0].category], ['ново', 'new', 'Cat']);
     assertEquals(app.editingCardId, null);
+    assertEquals(app.cards.length, 1, 'editing never adds a card');
 });
 
-test('saveEdit with an empty field alerts and keeps the editor open', () => {
+test('saving the form with an empty field shows the error and keeps the editor open', () => {
     const app = createApp();
     const a = app.addCard('а', 'a');
     app.startEditCard(a.id);
-    setEditInputs(a.id, 'ново', '   ', '');
+    setFormInputs('ново', '   ');
     alerts.length = 0;
-    app.saveEdit(a.id);
-    assertEquals(alerts, ['Please fill in both Bulgarian and English fields']);
+    app.saveCardForm();
+    assertEquals(alerts.length, 0, 'no alert()');
+    assertEquals(app.cardFormError, 'Fill in both the Bulgarian and the English.');
+    assertEquals(mockDOM['card-form-error'].hidden, false, 'the error shows on the form');
     assertEquals(app.editingCardId, a.id);
     assertEquals(app.cards[0].bulgarian, 'а', 'card should be unchanged');
 });

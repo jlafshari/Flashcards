@@ -14,6 +14,7 @@ const ACCOUNT_CACHE_PREFIX = 'account:'; // localStorage keys for a signed-in ac
 const PENDING_OPS_KEY = 'pendingOps';    // Changes not yet accepted by the API
 const RETRY_BASE_MS = 5000;
 const RETRY_MAX_MS = 60000;
+const TOAST_MS = 5000;                  // How long a message such as "Card deleted · Undo" stays up
 
 // Everything the app persists goes through one of these. The local adapter is today's
 // behaviour: whole arrays rewritten into browser storage. An optional key prefix keeps a
@@ -441,8 +442,17 @@ class FlashcardApp {
         this.shuffleEnabled = false; // Whether to shuffle cards before session
         this.cardLimit = null; // Limit for number of cards in session (null = no limit)
         
-        // Edit state
+        // My cards tab
         this.editingCardId = null; // ID of card currently being edited
+        this.cardSearch = '';      // Text typed into the My cards search
+        this.cardsTopic = null;    // Topic the My cards list is filtered to (null = all)
+        this.formTopic = '';       // Topic picked in the add/edit form ('' = none)
+        this.newTopicOpen = false; // Whether the form shows the "new topic" field
+        this.cardFormOpen = false; // Phones: the add/edit panel is showing
+        this.cardFormError = null; // Message shown on the add/edit form, or null
+        this.sheet = null;         // Phones: { kind: 'actions' | 'backup' | 'confirm', cardId }
+        this.pendingDelete = null; // { card, index }: deleted locally, sent to the API when the Undo message goes
+        this.toast = null;         // { text, undo, onDone, timer }
 
         // Persistence: this browser until someone signs in, then their account's API
         this.storage = new LocalStorageAdapter();
@@ -823,37 +833,172 @@ class FlashcardApp {
         }
     }
 
+    // Delete from the My cards list: the card goes at once, but the API only hears about it
+    // once the "Card deleted · Undo" message has gone, so Undo needs nothing from the server
+    deleteCardWithUndo(id) {
+        this.commitPendingDelete();
+        const index = this.cards.findIndex(card => card.id === id);
+        if (index < 0) return;
+        const [card] = this.cards.splice(index, 1);
+        this.storage.saveCards(this.cards);
+        if (this.editingCardId === id) this.resetCardForm();
+        if (this.currentCardIndex >= this.cards.length) {
+            this.currentCardIndex = Math.max(0, this.cards.length - 1);
+        }
+        const pending = { card, index };
+        this.pendingDelete = pending;
+        this.updateUI();
+        // Each message acts only on its own delete, never on a newer one
+        this.showToast('Card deleted', {
+            undo: () => this.undoDelete(pending),
+            onDone: () => this.commitPendingDelete(pending)
+        });
+    }
+
+    // Sends the waiting delete to storage. With `only`, does so only if that delete is still waiting.
+    commitPendingDelete(only = null) {
+        const pending = this.pendingDelete;
+        if (!pending || (only && only !== pending)) return;
+        this.pendingDelete = null;
+        this.storage.deleteCard(pending.card.id, this.cards);
+    }
+
+    undoDelete(only = null) {
+        const pending = this.pendingDelete;
+        if (!pending || (only && only !== pending)) return;
+        this.pendingDelete = null;
+        this.cards.splice(Math.min(pending.index, this.cards.length), 0, pending.card);
+        this.storage.saveCards(this.cards);
+        this.updateUI();
+    }
+
+    // Skip for now / Bring back into study, from the My cards list
+    toggleSkip(id) {
+        const card = this.cards.find(c => c.id === id);
+        if (!card) return;
+        this.buryCard(id);
+        this.showToast(card.buried ? 'Card skipped for now' : 'Card is back in study');
+    }
+
+    // The add/edit form: always on screen on wide screens, a panel from the bottom on phones and tablets
+    openAddCard() {
+        this.resetCardForm();
+        if (this.cardsTopic !== null && this.cardsTopic !== '') this.formTopic = this.cardsTopic;
+        this.cardFormOpen = true;
+        this.updateCardForm();
+        this.focusElement('bulgarian-input');
+    }
+
     startEditCard(id) {
         const card = this.cards.find(c => c.id === id);
         if (!card) return;
-        
-        // Store the card being edited
+
         this.editingCardId = id;
+        this.setInputValue('bulgarian-input', card.bulgarian);
+        this.setInputValue('english-input', card.english);
+        this.setInputValue('category-input', '');
+        this.formTopic = card.category || '';
+        this.newTopicOpen = false;
+        this.cardFormError = null;
+        this.cardFormOpen = true;
+        this.closeSheet();
         this.updateManageTab();
+        const form = document.getElementById('card-form');
+        if (form && typeof form.scrollIntoView === 'function') form.scrollIntoView({ block: 'nearest' });
+        this.focusElement('bulgarian-input');
     }
 
     cancelEdit() {
-        this.editingCardId = null;
+        this.resetCardForm();
         this.updateManageTab();
     }
 
-    saveEdit(id) {
-        const bulgarianInput = document.getElementById(`edit-bulgarian-${id}`);
-        const englishInput = document.getElementById(`edit-english-${id}`);
-        const categoryInput = document.getElementById(`edit-category-${id}`);
-        
-        const bulgarian = bulgarianInput.value.trim();
-        const english = englishInput.value.trim();
-        const category = categoryInput.value.trim();
-        
-        if (!bulgarian || !english) {
-            alert('Please fill in both Bulgarian and English fields');
-            return;
-        }
-        
-        this.editCard(id, bulgarian, english, category);
+    // Back to an empty "Add a card" form, closed on phones. The picked topic is kept for the next card.
+    resetCardForm() {
         this.editingCardId = null;
+        this.setInputValue('bulgarian-input', '');
+        this.setInputValue('english-input', '');
+        this.setInputValue('category-input', '');
+        if (this.newTopicOpen) this.formTopic = '';
+        this.newTopicOpen = false;
+        this.cardFormError = null;
+        this.cardFormOpen = false;
+    }
+
+    // The topic the form will save: a typed new topic wins over the picked chip
+    formTopicValue() {
+        if (this.newTopicOpen) {
+            const input = document.getElementById('category-input');
+            return input ? String(input.value || '').trim() : '';
+        }
+        return this.formTopic;
+    }
+
+    // Saves the add/edit form. `addAnother` keeps the panel open for the next card.
+    saveCardForm(addAnother = false) {
+        const bulgarianInput = document.getElementById('bulgarian-input');
+        const englishInput = document.getElementById('english-input');
+        const bulgarian = String(bulgarianInput.value || '').trim();
+        const english = String(englishInput.value || '').trim();
+        const category = this.formTopicValue();
+
+        if (!bulgarian || !english) {
+            this.cardFormError = 'Fill in both the Bulgarian and the English.';
+            this.updateCardForm();
+            this.focusElement(bulgarian ? 'english-input' : 'bulgarian-input');
+            return null;
+        }
+
+        // Every card needs a topic, so cards can always be studied and filtered by one
+        if (!category) {
+            this.cardFormError = this.newTopicOpen ? 'Type a name for the new topic.' : 'Choose a topic for this card.';
+            this.updateCardForm();
+            if (this.newTopicOpen) {
+                this.focusElement('category-input');
+            } else {
+                const firstTopic = document.querySelector('#form-topics button');
+                if (firstTopic && typeof firstTopic.focus === 'function') firstTopic.focus();
+            }
+            return null;
+        }
+
+        if (this.editingCardId !== null) {
+            const id = this.editingCardId;
+            this.editCard(id, bulgarian, english, category);
+            this.resetCardForm();
+            this.updateManageTab();
+            this.showToast('Card updated');
+            return this.cards.find(c => c.id === id) || null;
+        }
+
+        const card = this.addCard(bulgarian, english, category);
+        this.formTopic = category;
+        this.newTopicOpen = false;
+        this.cardFormError = null;
+        this.setInputValue('bulgarian-input', '');
+        this.setInputValue('english-input', '');
+        this.setInputValue('category-input', '');
+        if (!addAnother) this.cardFormOpen = false;
         this.updateManageTab();
+        this.showToast('Card added');
+        if (addAnother || !this.isPhone()) this.focusElement('bulgarian-input');
+        return card;
+    }
+
+    setInputValue(id, value) {
+        const input = document.getElementById(id);
+        if (input) input.value = value;
+    }
+
+    focusElement(id) {
+        const element = document.getElementById(id);
+        if (element && typeof element.focus === 'function') element.focus();
+    }
+
+    // Below this width the add/edit form is a panel that slides up rather than always on screen
+    isPhone() {
+        return typeof window !== 'undefined' && typeof window.matchMedia === 'function' &&
+            window.matchMedia('(max-width: 899px)').matches;
     }
 
     // Session management
@@ -1589,79 +1734,280 @@ class FlashcardApp {
         // The session completion logic in markEasy() and markForReview() will handle what happens
     }
 
+    // My cards: heading and count, search, topic chips, the list, and the add/edit form
     updateManageTab() {
-        // Update category filter display
-        this.updateManageCategoryFilter();
-        
-        // Get all cards (including buried) filtered by category
-        let allFilteredCards = this.cards;
-        if (this.activeCategories.length > 0) {
-            allFilteredCards = this.cards.filter(card => {
-                const category = card.category || '';
-                return this.activeCategories.includes(category);
-            });
+        const total = this.cards.length;
+        const skipped = this.cards.filter(card => card.buried).length;
+        const countElement = document.getElementById('card-count');
+        if (countElement) {
+            countElement.textContent = `${total} card${total === 1 ? '' : 's'}` + (skipped ? ` · ${skipped} skipped` : '');
         }
-        
-        const totalCards = this.cards.length;
-        
-        // Update card count display
-        const cardCountElement = document.getElementById('card-count');
-        if (this.activeCategories.length > 0 && allFilteredCards.length !== totalCards) {
-            cardCountElement.textContent = `${allFilteredCards.length} of ${totalCards}`;
-        } else {
-            cardCountElement.textContent = totalCards;
+
+        // A topic whose last card has gone can no longer be the filter
+        if (this.cardsTopic !== null && !this.getCategories().includes(this.cardsTopic)) {
+            this.cardsTopic = null;
         }
-        
-        const cardsList = document.getElementById('cards-list');
-        
-        if (allFilteredCards.length === 0) {
-            if (totalCards === 0) {
-                cardsList.innerHTML = '<p style="color: #666; text-align: center; padding: 40px;">No cards yet. Add your first card above!</p>';
-            } else {
-                cardsList.innerHTML = '<p style="color: #666; text-align: center; padding: 40px;">No cards match the selected categories.</p>';
-            }
+
+        this.renderCardsTopics();
+        this.renderCardsList();
+        this.updateCardForm();
+        this.renderSheet();
+    }
+
+    topicName(category) {
+        return category || 'No topic';
+    }
+
+    renderCardsTopics() {
+        const container = document.getElementById('cards-topics');
+        if (!container) return;
+        const categories = this.getCategories();
+        // One topic (or none) has nothing to filter
+        if (categories.length < 2) {
+            container.innerHTML = '';
+            container.hidden = true;
+            return;
+        }
+        container.hidden = false;
+        const chip = (value, label, count) => {
+            const selected = this.cardsTopic === value;
+            const data = value === null ? 'data-topic-all="true"' : `data-topic="${this.escapeText(value)}"`;
+            return `<button type="button" class="chip${selected ? ' selected' : ''}" aria-pressed="${selected}" ${data}>${this.escapeText(label)} <span class="chip-count">${count}</span></button>`;
+        };
+        container.innerHTML = [chip(null, 'All', this.cards.length)]
+            .concat(categories.map(category => chip(category, this.topicName(category),
+                this.cards.filter(card => (card.category || '') === category).length)))
+            .join('');
+    }
+
+    // The cards the list shows: the picked topic, then the search over both languages
+    getVisibleCards() {
+        const query = this.cardSearch.trim().toLocaleLowerCase();
+        return this.cards.filter(card => {
+            if (this.cardsTopic !== null && (card.category || '') !== this.cardsTopic) return false;
+            if (!query) return true;
+            return card.bulgarian.toLocaleLowerCase().includes(query) || card.english.toLocaleLowerCase().includes(query);
+        });
+    }
+
+    renderCardsList() {
+        const list = document.getElementById('cards-list');
+        if (!list) return;
+        const empty = document.getElementById('cards-empty');
+        const cards = this.getVisibleCards();
+
+        if (empty) {
+            empty.hidden = cards.length > 0;
+            empty.textContent = this.cards.length === 0
+                ? 'No cards yet. Add your first card to start studying.'
+                : 'No cards match. Try another word or topic.';
+        }
+
+        list.innerHTML = cards.map(card => {
+            const name = this.escapeText(card.bulgarian);
+            const skipped = !!card.buried;
+            const skipButton = skipped
+                ? `<button type="button" class="pill-btn row-only-wide" data-card-action="skip" aria-label="Bring ${name} back into study">Bring back</button>`
+                : `<button type="button" class="icon-btn row-only-wide" data-card-action="skip" aria-label="Skip ${name} for now" title="Skip for now"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6v12M15 6v12"></path></svg></button>`;
+            return `<li class="card-row${skipped ? ' is-skipped' : ''}" data-id="${card.id}">
+                <span class="card-row-bg" lang="bg">${this.escapeHtml(card.bulgarian)}${skipped ? ' <span class="skipped-tag">Skipped</span>' : ''}</span>
+                <span class="card-row-en">${this.escapeHtml(card.english)}</span>
+                <span class="card-row-topic">${card.category ? `<span class="topic-tag">${this.escapeHtml(card.category)}</span>` : ''}</span>
+                <span class="card-row-actions">
+                    ${skipped ? '' : `<button type="button" class="icon-btn row-only-wide" data-card-action="edit" aria-label="Edit ${name}" title="Edit"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"></path></svg></button>`}
+                    ${skipButton}
+                    <button type="button" class="icon-btn danger row-only-wide" data-card-action="delete" aria-label="Delete ${name}" title="Delete"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg></button>
+                    <button type="button" class="icon-btn row-only-phone" data-card-action="more" aria-label="More actions for ${name}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle></svg></button>
+                </span>
+            </li>`;
+        }).join('');
+    }
+
+    // Shows the add/edit form as it should be: its title, buttons, topic chips and error
+    updateCardForm() {
+        const form = document.getElementById('card-form');
+        if (!form) return;
+        const editing = this.editingCardId !== null;
+        const title = document.getElementById('card-form-title');
+        if (title) title.textContent = editing ? 'Edit card' : 'Add a card';
+        const save = document.getElementById('add-card-btn');
+        if (save) save.innerHTML = editing ? 'Save changes' : 'Save card <kbd class="key-hint">Enter</kbd>';
+        const another = document.getElementById('save-another-btn');
+        if (another) another.hidden = editing;
+        const cancel = document.getElementById('cancel-edit-btn');
+        if (cancel) cancel.hidden = !editing;
+        const error = document.getElementById('card-form-error');
+        if (error) {
+            error.hidden = !this.cardFormError;
+            error.textContent = this.cardFormError || '';
+        }
+
+        const topics = document.getElementById('form-topics');
+        const names = this.getCategories().filter(Boolean);
+        // With no topics yet, the only way to give a card one is to name a new topic
+        if (names.length === 0 && !this.formTopic) this.newTopicOpen = true;
+        if (topics) {
+            if (this.formTopic && !names.includes(this.formTopic)) names.push(this.formTopic);
+            topics.innerHTML = names.map(name => {
+                const selected = !this.newTopicOpen && this.formTopic === name;
+                return `<button type="button" class="chip chip-sm${selected ? ' selected' : ''}" aria-pressed="${selected}" data-form-topic="${this.escapeText(name)}">${this.escapeText(name)}</button>`;
+            }).join('') + `<button type="button" class="chip chip-sm chip-add${this.newTopicOpen ? ' selected' : ''}" aria-pressed="${this.newTopicOpen}" data-form-topic-new="true">+ New topic</button>`;
+        }
+        const newTopic = document.getElementById('category-input');
+        if (newTopic) newTopic.hidden = !this.newTopicOpen;
+
+        if (form.classList) form.classList.toggle('open', this.cardFormOpen);
+        const backdrop = document.getElementById('card-form-backdrop');
+        if (backdrop && backdrop.classList) backdrop.classList.toggle('open', this.cardFormOpen);
+        this.updateSheetLock();
+    }
+
+    // Phones: no page scrolling behind an open panel
+    updateSheetLock() {
+        const body = document.body;
+        if (body && body.classList) body.classList.toggle('sheet-open', this.activeTab === 'manage' && (this.cardFormOpen || !!this.sheet));
+    }
+
+    openSheet(kind, cardId = null) {
+        this.sheet = { kind, cardId };
+        this.renderSheet();
+        const panel = document.querySelector('#cards-sheet .sheet-body button');
+        if (panel && typeof panel.focus === 'function') panel.focus();
+    }
+
+    closeSheet() {
+        if (!this.sheet) return;
+        this.sheet = null;
+        this.renderSheet();
+    }
+
+    // The panel for one card's actions, Backup & import (phones) and the Replace confirmation
+    renderSheet() {
+        const sheet = document.getElementById('cards-sheet');
+        const body = document.getElementById('cards-sheet-body');
+        const title = document.getElementById('cards-sheet-title');
+        if (!sheet || !body) return;
+        const card = this.sheet && this.sheet.cardId !== null ? this.cards.find(c => c.id === this.sheet.cardId) : null;
+        if (!this.sheet || (this.sheet.kind === 'actions' && !card)) {
+            this.sheet = null;
+            sheet.hidden = true;
+            body.innerHTML = '';
+            this.updateSheetLock();
             return;
         }
 
-        cardsList.innerHTML = allFilteredCards.map(card => {
-            // Check if this card is being edited
-            if (this.editingCardId === card.id) {
-                // Render edit form
-                return `
-                    <div class="card-item">
-                        <div class="card-item-edit-form">
-                            <input type="text" id="edit-bulgarian-${card.id}" value="${this.escapeHtml(card.bulgarian)}" placeholder="Bulgarian">
-                            <input type="text" id="edit-english-${card.id}" value="${this.escapeHtml(card.english)}" placeholder="English">
-                            <input type="text" id="edit-category-${card.id}" value="${this.escapeHtml(card.category)}" placeholder="Category (optional)">
-                            <div class="card-item-edit-actions">
-                                <button class="btn btn-save" onclick="app.saveEdit(${card.id})">Save</button>
-                                <button class="btn btn-cancel" onclick="app.cancelEdit()">Cancel</button>
-                            </div>
-                        </div>
-                    </div>
-                `;
-            } else {
-                // Render normal view with Edit button
-                const buriedClass = card.buried ? ' card-item-buried' : '';
-                const buryButtonText = card.buried ? 'Unbury' : 'Bury';
-                const buryButtonClass = card.buried ? 'btn-unbury' : 'btn-bury';
-                
-                return `
-                    <div class="card-item${buriedClass}">
-                        <div class="card-item-content">
-                            <div class="card-item-front">${this.escapeHtml(card.bulgarian)}</div>
-                            <div class="card-item-back">${this.escapeHtml(card.english)}</div>
-                            ${card.category ? `<div class="card-item-category">Category: ${this.escapeHtml(card.category)}</div>` : ''}
-                        </div>
-                        <div class="card-item-actions">
-                            <button class="btn ${buryButtonClass}" onclick="app.buryCard(${card.id})">${buryButtonText}</button>
-                            <button class="btn btn-edit" onclick="app.startEditCard(${card.id})">Edit</button>
-                            <button class="btn btn-danger" onclick="app.deleteCard(${card.id})">Delete</button>
-                        </div>
-                    </div>
-                `;
-            }
-        }).join('');
+        sheet.hidden = false;
+        sheet.dataset.kind = this.sheet.kind;
+        const option = (action, label, help = '', extra = '') =>
+            `<button type="button" class="sheet-option${extra}" data-sheet-action="${action}"><span class="sheet-option-label">${label}</span>${help ? `<span class="sheet-option-help">${help}</span>` : ''}</button>`;
+
+        if (this.sheet.kind === 'actions') {
+            if (title) title.textContent = card.bulgarian;
+            body.innerHTML = option('edit', 'Edit card') +
+                (card.buried
+                    ? option('skip', 'Bring back into study', 'It will show up in sessions again.')
+                    : option('skip', 'Skip for now', 'Leaves it out of sessions until you bring it back.')) +
+                option('delete', 'Delete card', '', ' danger');
+        } else if (this.sheet.kind === 'backup') {
+            if (title) title.textContent = 'Backup & import';
+            body.innerHTML = option('export', 'Download a backup', 'Saves all your cards as a spreadsheet file (CSV).') +
+                option('merge', 'Add cards from a file', 'Adds the cards in a CSV file to the ones you have.') +
+                '<div class="sheet-divider"></div>' +
+                option('replace', 'Replace all my cards', 'Deletes your cards and uses the ones in a file instead.', ' danger outlined');
+        } else if (this.sheet.kind === 'confirm') {
+            const count = this.cards.length;
+            if (title) title.textContent = 'Replace all your cards?';
+            body.innerHTML = `<p class="sheet-text">This deletes all ${count} of your card${count === 1 ? '' : 's'} and replaces them with the cards in the file you choose. <button type="button" class="link-btn inline-link" data-sheet-action="export">Download a backup first</button> if you might want them back.</p>
+                <div class="sheet-buttons">
+                    <button type="button" class="btn btn-outline" data-sheet-action="close">Cancel</button>
+                    <button type="button" class="btn btn-danger-solid" data-sheet-action="choose-replace">Choose file</button>
+                </div>`;
+        }
+        this.updateSheetLock();
+    }
+
+    // Clicks inside the sheet
+    handleSheetAction(action) {
+        const id = this.sheet ? this.sheet.cardId : null;
+        switch (action) {
+            case 'close': this.closeSheet(); break;
+            case 'edit': this.startEditCard(id); break;
+            case 'skip': this.closeSheet(); this.toggleSkip(id); break;
+            case 'delete': this.closeSheet(); this.deleteCardWithUndo(id); break;
+            case 'export':
+                if (this.sheet && this.sheet.kind === 'backup') this.closeSheet();
+                this.exportCards();
+                break;
+            case 'merge': this.closeSheet(); this.chooseImportFile('merge'); break;
+            case 'replace': this.askReplace(); break;
+            case 'choose-replace': this.closeSheet(); this.chooseImportFile('replace'); break;
+        }
+    }
+
+    // Clicks on a row's buttons
+    handleCardListClick(e) {
+        const button = e.target && e.target.closest ? e.target.closest('[data-card-action]') : null;
+        if (!button) return;
+        const row = button.closest('[data-id]');
+        const id = row ? Number(row.dataset.id) : NaN;
+        if (!this.cards.some(card => card.id === id)) return;
+        switch (button.dataset.cardAction) {
+            case 'edit': this.startEditCard(id); break;
+            case 'skip': this.toggleSkip(id); break;
+            case 'delete': this.deleteCardWithUndo(id); break;
+            case 'more': this.openSheet('actions', id); break;
+        }
+    }
+
+    askReplace() {
+        if (this.cards.length === 0) {
+            this.closeSheet();
+            this.chooseImportFile('replace');
+            return;
+        }
+        this.openSheet('confirm');
+    }
+
+    chooseImportFile(mode) {
+        const input = document.getElementById('import-file-input');
+        if (!input) return;
+        input.dataset.mode = mode;
+        input.click();
+    }
+
+    // A short message at the bottom of the screen. `undo` adds an Undo button; `onDone` runs once
+    // the message goes, whether it timed out or another message replaced it, but not after Undo.
+    showToast(text, { undo = null, onDone = null } = {}) {
+        this.finishToast();
+        const toast = { text, undo, onDone, timer: null };
+        this.toast = toast;
+        const element = document.getElementById('toast');
+        const textElement = document.getElementById('toast-text');
+        const undoButton = document.getElementById('toast-undo');
+        if (textElement) textElement.textContent = text;
+        if (undoButton) undoButton.hidden = !undo;
+        if (element) element.hidden = false;
+        toast.timer = setTimeout(() => {
+            if (this.toast === toast) this.finishToast();
+        }, TOAST_MS);
+    }
+
+    finishToast() {
+        const toast = this.toast;
+        if (!toast) return;
+        this.toast = null;
+        clearTimeout(toast.timer);
+        const element = document.getElementById('toast');
+        if (element) element.hidden = true;
+        if (toast.onDone) toast.onDone();
+    }
+
+    undoToast() {
+        const toast = this.toast;
+        if (!toast || !toast.undo) return;
+        toast.onDone = null;
+        this.finishToast();
+        toast.undo();
     }
 
     updateCategoryFilterDisplay() {
@@ -1746,55 +2092,6 @@ class FlashcardApp {
 
     handleCategoryFilterChange() {
         const checkboxes = document.querySelectorAll('#category-checkboxes input[type="checkbox"]');
-        const selectedCategories = Array.from(checkboxes)
-            .filter(cb => cb.checked)
-            .map(cb => cb.value);
-        
-        // If all are checked or none are checked, show all
-        const allCategories = this.getCategories();
-        if (selectedCategories.length === 0 || selectedCategories.length === allCategories.length) {
-            this.setActiveCategories([]);
-        } else {
-            this.setActiveCategories(selectedCategories);
-        }
-    }
-
-    updateManageCategoryFilter() {
-        const filterContainer = document.getElementById('manage-category-filter');
-        if (!filterContainer) return;
-
-        const categories = this.getCategories();
-        
-        if (categories.length === 0 || (categories.length === 1 && categories[0] === '')) {
-            // No categories or only empty category - hide filter
-            filterContainer.style.display = 'none';
-            return;
-        }
-
-        filterContainer.style.display = 'block';
-        
-        const checkboxesContainer = document.getElementById('manage-category-checkboxes');
-        checkboxesContainer.innerHTML = categories.map(category => {
-            const displayName = category || 'Uncategorized';
-            const isChecked = this.activeCategories.length === 0 || this.activeCategories.includes(category);
-            return `
-                <label class="category-checkbox">
-                    <input type="checkbox" class="manage-category-cb" value="${this.escapeHtml(category)}" ${isChecked ? 'checked' : ''}>
-                    <span>${this.escapeHtml(displayName)}</span>
-                </label>
-            `;
-        }).join('');
-
-        // Add event listeners to checkboxes
-        checkboxesContainer.querySelectorAll('input[type="checkbox"]').forEach(checkbox => {
-            checkbox.addEventListener('change', () => {
-                this.handleManageCategoryFilterChange();
-            });
-        });
-    }
-
-    handleManageCategoryFilterChange() {
-        const checkboxes = document.querySelectorAll('#manage-category-checkboxes input[type="checkbox"]');
         const selectedCategories = Array.from(checkboxes)
             .filter(cb => cb.checked)
             .map(cb => cb.value);
@@ -2030,7 +2327,7 @@ class FlashcardApp {
     // Import/Export functionality
     exportCards() {
         if (this.cards.length === 0) {
-            alert('No cards to export!');
+            this.showToast('No cards to back up yet');
             return;
         }
 
@@ -2055,6 +2352,7 @@ class FlashcardApp {
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        this.showToast(`Backup of ${this.cards.length} card${this.cards.length === 1 ? '' : 's'} downloaded`);
     }
 
     escapeCsvField(field) {
@@ -2147,7 +2445,7 @@ class FlashcardApp {
                 const rows = this.parseCSV(text);
 
                 if (rows.length === 0) {
-                    alert('CSV file is empty!');
+                    this.showToast('That file has no cards in it');
                     return;
                 }
 
@@ -2183,6 +2481,15 @@ class FlashcardApp {
                     importedCount++;
                 }
 
+                // A file with nothing usable never wipes the cards you have
+                if (newCards.length === 0) {
+                    this.showToast(skippedCount > 0
+                        ? `No new cards: all ${skippedCount} are already in your list`
+                        : 'No cards found. Each line needs the English, then the Bulgarian.');
+                    return;
+                }
+
+                this.commitPendingDelete();
                 if (replace) {
                     this.cards = newCards;
                     this.storage.replaceCards(this.cards);
@@ -2193,21 +2500,23 @@ class FlashcardApp {
 
                 this.updateUI();
 
-                // Show feedback
-                let message = `Successfully imported ${importedCount} card${importedCount !== 1 ? 's' : ''}`;
+                const plural = importedCount === 1 ? '' : 's';
+                let message = replace
+                    ? `Replaced your cards with ${importedCount} card${plural} from the file`
+                    : `Added ${importedCount} card${plural} from the file`;
                 if (skippedCount > 0) {
-                    message += ` (${skippedCount} duplicate${skippedCount !== 1 ? 's' : ''} skipped)`;
+                    message += ` (${skippedCount} already there)`;
                 }
-                alert(message);
+                this.showToast(message);
 
             } catch (error) {
-                alert('Failed to import CSV file. Please check the file format.');
+                this.showToast("Couldn't import that file. Check that it is a CSV backup.");
                 console.error('Import error:', error);
             }
         };
 
         reader.onerror = () => {
-            alert('Failed to read file.');
+            this.showToast("Couldn't read that file");
         };
 
         reader.readAsText(file);
@@ -2443,54 +2752,78 @@ class FlashcardApp {
             }
         });
 
-        // Add card form
-        const bulgarianInput = document.getElementById('bulgarian-input');
-        const englishInput = document.getElementById('english-input');
-        const categoryInput = document.getElementById('category-input');
-        const addButton = document.getElementById('add-card-btn');
-
-        addButton.addEventListener('click', () => {
-            this.handleAddCard();
+        // My cards
+        this.listen('card-form', 'submit', (e) => {
+            if (e && e.preventDefault) e.preventDefault();
+            this.saveCardForm(false);
         });
-
-        // Enter key in inputs
-        bulgarianInput.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') {
-                englishInput.focus();
+        this.listen('save-another-btn', 'click', () => this.saveCardForm(true));
+        this.listen('cancel-edit-btn', 'click', () => this.cancelEdit());
+        this.listen('card-form-close', 'click', () => this.cancelEdit());
+        this.listen('card-form-backdrop', 'click', () => this.cancelEdit());
+        this.listen('open-add-card-btn', 'click', () => this.openAddCard());
+        this.listen('open-backup-btn', 'click', () => this.openSheet('backup'));
+        this.listen('bulgarian-input', 'keydown', (e) => {
+            // Enter in an empty-English form moves on to the English rather than showing an error
+            const english = document.getElementById('english-input');
+            if (e.key === 'Enter' && english && !String(english.value || '').trim()) {
+                e.preventDefault();
+                english.focus();
             }
         });
-
-        englishInput.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') {
-                categoryInput.focus();
+        ['bulgarian-input', 'english-input', 'category-input'].forEach(id => this.listen(id, 'input', () => {
+            if (this.cardFormError) {
+                this.cardFormError = null;
+                this.updateCardForm();
             }
-        });
-
-        categoryInput.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') {
-                this.handleAddCard();
+        }));
+        this.listen('form-topics', 'click', (e) => {
+            const chip = e.target && e.target.closest ? e.target.closest('button') : null;
+            if (!chip) return;
+            this.cardFormError = null;
+            if (chip.dataset.formTopicNew) {
+                this.newTopicOpen = !this.newTopicOpen;
+                this.updateCardForm();
+                if (this.newTopicOpen) this.focusElement('category-input');
+                return;
             }
+            // A topic is required, so tapping the picked one again keeps it picked
+            this.formTopic = chip.dataset.formTopic;
+            this.newTopicOpen = false;
+            this.updateCardForm();
+        });
+        this.listen('card-search', 'input', (e) => {
+            this.cardSearch = e.target.value || '';
+            this.renderCardsList();
+        });
+        this.listen('cards-topics', 'click', (e) => {
+            const chip = e.target && e.target.closest ? e.target.closest('button') : null;
+            if (!chip) return;
+            this.cardsTopic = chip.dataset.topicAll ? null : chip.dataset.topic;
+            this.renderCardsTopics();
+            this.renderCardsList();
+        });
+        this.listen('cards-list', 'click', (e) => this.handleCardListClick(e));
+        this.listen('cards-sheet', 'click', (e) => {
+            const button = e.target && e.target.closest ? e.target.closest('[data-sheet-action]') : null;
+            if (button) this.handleSheetAction(button.dataset.sheetAction);
+        });
+        this.listen('toast-undo', 'click', () => this.undoToast());
+        document.querySelectorAll('[data-backup]').forEach(button => {
+            button.addEventListener('click', () => {
+                const action = button.dataset.backup;
+                if (action === 'export') this.exportCards();
+                else if (action === 'merge') this.chooseImportFile('merge');
+                else this.askReplace();
+            });
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape' || this.activeTab !== 'manage') return;
+            if (this.sheet) this.closeSheet();
+            else if (this.cardFormOpen || this.editingCardId !== null) this.cancelEdit();
         });
 
-        // Import/Export buttons
-        document.getElementById('export-btn').addEventListener('click', () => {
-            this.exportCards();
-        });
-
-        document.getElementById('import-merge-btn').addEventListener('click', () => {
-            document.getElementById('import-file-input').click();
-            document.getElementById('import-file-input').dataset.mode = 'merge';
-        });
-
-        document.getElementById('import-replace-btn').addEventListener('click', () => {
-            const confirmed = confirm('This will delete all existing cards and replace them with imported cards. Continue?');
-            if (confirmed) {
-                document.getElementById('import-file-input').click();
-                document.getElementById('import-file-input').dataset.mode = 'replace';
-            }
-        });
-
-        document.getElementById('import-file-input').addEventListener('change', (e) => {
+        this.listen('import-file-input', 'change', (e) => {
             const file = e.target.files[0];
             if (file) {
                 const mode = e.target.dataset.mode || 'merge';
@@ -2503,6 +2836,7 @@ class FlashcardApp {
         // Closing the tab mid-session would otherwise lose the time spent in it
         if (typeof window !== 'undefined' && window.addEventListener) {
             window.addEventListener('pagehide', () => {
+                this.commitPendingDelete();
                 if (this.inSession) {
                     this.endSession();
                 }
@@ -2600,6 +2934,9 @@ class FlashcardApp {
 
     // Switches persistence and reloads every piece of state from it
     useStorage(storage) {
+        // A delete still waiting on its Undo belongs to the storage it was made in
+        this.finishToast();
+        this.commitPendingDelete();
         if (this.inSession) {
             this.endSession();
         }
@@ -2614,7 +2951,8 @@ class FlashcardApp {
             this.statsUser = ALL_USERS_OPTION;
             this.loadTodayTotals();
         }
-        this.editingCardId = null;
+        this.resetCardForm();
+        this.closeSheet();
         this.updateUI();
     }
 
@@ -2677,6 +3015,10 @@ class FlashcardApp {
     applyRemoteState(state) {
         if (!state || !this.account) return;
         this.cards = (state.cards || []).map(fromApiCard);
+        // A card deleted moments ago is still on the server until its Undo message goes
+        if (this.pendingDelete) {
+            this.cards = this.cards.filter(card => card.id !== this.pendingDelete.card.id);
+        }
         this.lastCardId = this.cards.reduce((max, card) => Math.max(max, Number(card.id) || 0), 0);
         this.studySessions = (state.studySessions || []).map(fromApiSession);
         this.pruneStudySessions();
@@ -2691,7 +3033,9 @@ class FlashcardApp {
         this.storage.saveSessions(this.studySessions);
         this.currentCardIndex = 0;
         this.reviewQueue = [];
-        this.editingCardId = null;
+        if (this.editingCardId !== null && !this.cards.some(card => card.id === this.editingCardId)) {
+            this.resetCardForm();
+        }
         this.loadTodayTotals();
         this.updateUI();
     }
@@ -2807,40 +3151,6 @@ class FlashcardApp {
         this.updateUI();
     }
 
-    handleAddCard() {
-        const bulgarianInput = document.getElementById('bulgarian-input');
-        const englishInput = document.getElementById('english-input');
-        const categoryInput = document.getElementById('category-input');
-        
-        const bulgarian = bulgarianInput.value.trim();
-        const english = englishInput.value.trim();
-        const category = categoryInput.value.trim();
-
-        if (!bulgarian || !english) {
-            alert('Please fill in both Bulgarian and English fields');
-            return;
-        }
-
-        this.addCard(bulgarian, english, category);
-        
-        // Clear inputs
-        bulgarianInput.value = '';
-        englishInput.value = '';
-        categoryInput.value = '';
-        bulgarianInput.focus();
-
-        // Show success feedback
-        const addButton = document.getElementById('add-card-btn');
-        const originalText = addButton.textContent;
-        addButton.textContent = '✓ Added!';
-        addButton.style.background = '#4caf50';
-        
-        setTimeout(() => {
-            addButton.textContent = originalText;
-            addButton.style.background = '';
-        }, 1000);
-    }
-
     switchTab(tabName) {
         // A session in progress is kept while another tab is open; its clock stops until you are back
         if (this.inSession) {
@@ -2852,7 +3162,14 @@ class FlashcardApp {
         } else if (tabName !== 'study') {
             this.reviewQueue = [];
         }
+        if (this.activeTab === 'manage' && tabName !== 'manage') {
+            this.closeSheet();
+            if (this.cardFormOpen) this.cancelEdit();
+        }
         this.activeTab = tabName;
+        if (document.body && document.body.classList) {
+            document.body.classList.toggle('tab-manage', tabName === 'manage');
+        }
         
         // Update tab buttons
         document.querySelectorAll('.tab-button').forEach(button => {

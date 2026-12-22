@@ -92,7 +92,11 @@ const elementIds = [
     'stats-range-7', 'stats-range-30', 'new-user-form', 'new-user-input',
     'new-user-save', 'new-user-cancel', 'local-user-controls', 'stats-user-filter',
     'account-bar', 'account-name', 'sync-status', 'sign-in-btn', 'sign-out-btn',
-    'sync-banner', 'sync-retry-btn'
+    'sync-banner', 'sync-retry-btn',
+    // My cards
+    'card-form', 'card-form-title', 'card-form-error', 'save-another-btn', 'cancel-edit-btn',
+    'form-topics', 'card-search', 'cards-topics', 'cards-empty', 'cards-sheet', 'cards-sheet-body',
+    'cards-sheet-title', 'toast', 'toast-text', 'toast-undo'
 ];
 
 elementIds.forEach(id => {

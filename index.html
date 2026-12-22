@@ -238,43 +238,99 @@
             </div>
         </div>
 
-        <!-- Manage Cards Tab -->
+        <!-- My cards tab -->
         <div id="manage-tab" class="tab-content">
-            <div class="import-export-section">
-                <div class="import-export-buttons">
-                    <button id="export-btn" class="btn btn-secondary">Export Cards</button>
-                    <button id="import-merge-btn" class="btn btn-secondary">Import Cards (Merge)</button>
-                    <button id="import-replace-btn" class="btn btn-secondary">Import Cards (Replace)</button>
+            <div class="cards-layout">
+                <div class="cards-main">
+                    <div class="cards-head">
+                        <h1 class="cards-title">My cards</h1>
+                        <span id="card-count" class="cards-count"></span>
+                        <button id="open-add-card-btn" class="btn-add-card" type="button">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+                            Add a card
+                        </button>
+                    </div>
+                    <div class="cards-tools">
+                        <label class="cards-search">
+                            <span class="visually-hidden">Search cards</span>
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+                            <input type="search" id="card-search" placeholder="Search Bulgarian or English" autocomplete="off">
+                        </label>
+                        <div id="cards-topics" class="cards-topics" role="group" aria-label="Show cards from one topic"></div>
+                    </div>
+                    <div class="cards-table">
+                        <div class="cards-list-head" aria-hidden="true">
+                            <span>Bulgarian</span><span>English</span><span>Topic</span><span></span>
+                        </div>
+                        <ul id="cards-list" class="cards-list" aria-label="Cards"></ul>
+                    </div>
+                    <p id="cards-empty" class="cards-empty" hidden></p>
+                    <button id="open-backup-btn" class="cards-backup-btn" type="button">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"></path></svg>
+                        Backup &amp; import
+                    </button>
                 </div>
-                <input type="file" id="import-file-input" accept=".csv" style="display: none;">
+
+                <aside class="cards-side">
+                    <div id="card-form-backdrop" class="sheet-backdrop card-form-backdrop"></div>
+                    <form id="card-form" class="card-form" novalidate aria-labelledby="card-form-title">
+                        <div class="sheet-handle" aria-hidden="true"></div>
+                        <div class="card-form-head">
+                            <h2 id="card-form-title">Add a card</h2>
+                            <button type="button" id="card-form-close" class="sheet-close" aria-label="Close">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+                            </button>
+                        </div>
+                        <label class="field">Bulgarian
+                            <input type="text" id="bulgarian-input" lang="bg" placeholder="e.g. Добър ден" autocomplete="off">
+                        </label>
+                        <label class="field">English
+                            <input type="text" id="english-input" placeholder="e.g. Good afternoon" autocomplete="off">
+                        </label>
+                        <div class="field">
+                            <span id="form-topic-label">Topic <span class="field-hint">(required)</span></span>
+                            <div id="form-topics" class="form-topics" role="group" aria-labelledby="form-topic-label"></div>
+                            <input type="text" id="category-input" class="new-topic-input" placeholder="Name of the new topic" aria-label="Name of the new topic" autocomplete="off" hidden>
+                        </div>
+                        <p id="card-form-error" class="form-error" role="alert" hidden></p>
+                        <div class="card-form-actions">
+                            <button type="submit" id="add-card-btn" class="btn btn-primary btn-save-card">Save card <kbd class="key-hint">Enter</kbd></button>
+                            <button type="button" id="save-another-btn" class="btn btn-outline save-another">Save and add another</button>
+                            <button type="button" id="cancel-edit-btn" class="btn btn-outline" hidden>Cancel</button>
+                        </div>
+                    </form>
+
+                    <section class="backup-section" aria-labelledby="backup-title">
+                        <h2 id="backup-title">Backup &amp; import</h2>
+                        <button type="button" id="export-btn" class="backup-link" data-backup="export">Download a backup (CSV)</button>
+                        <button type="button" id="import-merge-btn" class="backup-link" data-backup="merge">Add cards from a file</button>
+                        <button type="button" id="import-replace-btn" class="backup-link danger" data-backup="replace">Replace all my cards…</button>
+                        <input type="file" id="import-file-input" accept=".csv,text/csv" hidden>
+                    </section>
+                </aside>
             </div>
 
-            <div class="add-card-form">
-                <h2>Add New Card</h2>
-                <div class="form-group">
-                    <input type="text" id="bulgarian-input" placeholder="Enter Bulgarian word or phrase" autofocus>
+            <!-- Card actions and Backup & import on phones, and the Replace confirmation everywhere -->
+            <div id="cards-sheet" class="cards-sheet" hidden>
+                <div class="sheet-backdrop" data-sheet-action="close"></div>
+                <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="cards-sheet-title">
+                    <div class="sheet-handle" aria-hidden="true"></div>
+                    <div class="card-form-head">
+                        <h2 id="cards-sheet-title"></h2>
+                        <button type="button" class="sheet-close" data-sheet-action="close" aria-label="Close">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+                        </button>
+                    </div>
+                    <div id="cards-sheet-body" class="sheet-body"></div>
                 </div>
-                <div class="form-group">
-                    <input type="text" id="english-input" placeholder="Enter English translation">
-                </div>
-                <div class="form-group-inline">
-                    <input type="text" id="category-input" placeholder="Enter category (e.g., Food, Greetings)">
-                    <button id="add-card-btn" class="btn btn-primary">Add Card</button>
-                </div>
-            </div>
-
-            <div id="manage-category-filter" class="manage-category-filter" style="display: none;">
-                <h2>Filter by Category</h2>
-                <div id="manage-category-checkboxes" class="category-checkboxes">
-                    <!-- Category checkboxes will be dynamically added here -->
-                </div>
-            </div>
-
-            <div class="card-list">
-                <h2>All Cards (<span id="card-count">0</span>)</h2>
-                <div id="cards-list"></div>
             </div>
         </div>
+    </div>
+
+    <!-- Short messages such as "Card deleted · Undo" -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+        <span id="toast-text"></span>
+        <button type="button" id="toast-undo" class="toast-undo" hidden>Undo</button>
     </div>
 
     <script src="config.js"></script>

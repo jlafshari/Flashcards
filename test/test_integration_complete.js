@@ -40,19 +40,13 @@ test('bury button has correct class', html.includes('btn-bury'));
 console.log('\n4. Bury Feature - CSS');
 test('.btn-bury style exists', /\.btn-bury\s*\{/.test(css));
 test('.btn-bury:hover style exists', /\.btn-bury:hover\s*\{/.test(css));
-test('.btn-unbury style exists', /\.btn-unbury\s*\{/.test(css));
-test('.btn-unbury:hover style exists', /\.btn-unbury:hover\s*\{/.test(css));
-test('.card-item-buried style exists', /\.card-item-buried\s*\{/.test(css));
 test('button-glow-bury animation exists', /@keyframes\s+button-glow-bury/.test(css));
 
-console.log('\n5. Opacity Fix (Current Change)');
-test('.btn-unbury is not dimmed', !/\.btn-unbury\s*\{[^}]*opacity:\s*0?\.\d/s.test(css));
-test('.card-item-buried content has opacity: 0.5', /\.card-item-buried\s+\.card-item-content\s*\{[^}]*opacity:\s*0\.5/s.test(css));
-
-console.log('\n6. Button Styling Consistency');
-test('.btn-unbury has correct background color', /\.btn-unbury\s*\{[^}]*background:\s*#2196f3/s.test(css));
-test('.btn-unbury:hover has transform effect', /\.btn-unbury:hover\s*\{[^}]*transform:\s*translateY\(-2px\)/s.test(css));
-test('.btn-unbury:hover has box-shadow effect', /\.btn-unbury:hover\s*\{[^}]*box-shadow:/s.test(css));
+console.log('\n5. Skipped cards in My cards');
+test('.skipped-tag style exists', /\.skipped-tag\s*[,{]/.test(css));
+test('skipped rows are muted', /\.card-row\.is-skipped\s+\.card-row-bg/.test(css));
+test('skipped rows show a Skipped label', js.includes('<span class="skipped-tag">Skipped</span>'));
+test('skipped rows offer Bring back', js.includes('Bring back'));
 
 console.log('\n' + '='.repeat(50));
 console.log(`Tests: ${passed + failed} total`);
