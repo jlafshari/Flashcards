@@ -778,6 +778,21 @@ class FlashcardApp {
         };
     }
 
+    // Days in a row with practice. A day not practised yet does not break the run until it is over.
+    getStreak(user = ALL_USERS_OPTION) {
+        const practised = new Set(this.studySessions
+            .filter(session => session.seconds > 0 && (user === ALL_USERS_OPTION || session.user === user))
+            .map(session => session.date));
+
+        let offset = practised.has(this.shiftDateKey(0)) ? 0 : -1;
+        let streak = 0;
+        while (practised.has(this.shiftDateKey(offset))) {
+            streak++;
+            offset--;
+        }
+        return streak;
+    }
+
     nextCardId() {
         // Unique ID: the timestamp, or one past the last ID if cards are created within the same ms
         this.lastCardId = Math.max(Date.now(), this.lastCardId + 1);
@@ -2129,7 +2144,7 @@ class FlashcardApp {
         this.updateUI();
     }
 
-    // Stats tab
+    // Progress tab
     updateStatsTab() {
         const summary = document.getElementById('stats-summary');
         if (!summary) return;
@@ -2137,25 +2152,23 @@ class FlashcardApp {
         this.updateStatsControls();
 
         const stats = this.getStudyStats(this.statsRangeDays, this.statsUser);
-        const scope = this.statsUser === ALL_USERS_OPTION ? 'everyone' : this.statsUser;
-
-        summary.innerHTML = [
-            this.statTile('Total time', this.formatTime(stats.totalSeconds)),
-            this.statTile('Daily average', this.formatTime(this.roundToMinute(stats.averageSeconds))),
-            this.statTile('Sessions', `${stats.totalSessions}`),
-            this.statTile('Cards reviewed', `${stats.totalCards}`)
-        ].join('');
+        // Empty means never studied; a quiet week for someone with history shows zeros instead
+        const hasData = this.studySessions.some(session =>
+            this.statsUser === ALL_USERS_OPTION || session.user === this.statsUser);
 
         const empty = document.getElementById('stats-empty');
-        if (empty) {
-            empty.style.display = stats.totalSeconds === 0 ? 'block' : 'none';
-        }
+        if (empty) empty.style.display = hasData ? 'none' : 'flex';
+        const content = document.getElementById('progress-content');
+        if (content) content.style.display = hasData ? '' : 'none';
 
-        const chartTitle = document.getElementById('stats-chart-title');
-        if (chartTitle) {
-            chartTitle.textContent = `Time per day - last ${this.statsRangeDays} days, ${scope}`;
-        }
+        summary.innerHTML = [
+            this.statTile('Time practiced', this.formatTime(stats.totalSeconds)),
+            this.statTile('Cards reviewed', `${stats.totalCards}`),
+            this.statTile('Sessions', `${stats.totalSessions}`),
+            this.statTile('Daily average', this.formatTime(this.roundToMinute(stats.averageSeconds)))
+        ].join('');
 
+        this.renderStreak(stats);
         this.renderStatsChart(stats);
         this.renderStatsUserTable(stats);
     }
@@ -2166,13 +2179,11 @@ class FlashcardApp {
             [document.getElementById('stats-range-30'), 30]
         ];
         rangeButtons.forEach(([button, days]) => {
-            if (button && button.classList) {
-                button.classList.toggle('active', this.statsRangeDays === days);
-            }
+            if (!button) return;
+            const selected = this.statsRangeDays === days;
+            if (button.classList) button.classList.toggle('active', selected);
+            if (button.setAttribute) button.setAttribute('aria-pressed', String(selected));
         });
-
-        const select = document.getElementById('stats-user-select');
-        if (!select) return;
 
         // Everyone set up now. Someone who was removed keeps their time in the Everyone totals only.
         const names = this.users.slice();
@@ -2180,10 +2191,37 @@ class FlashcardApp {
             this.statsUser = ALL_USERS_OPTION;
         }
 
-        select.innerHTML = [this.optionHtml(ALL_USERS_OPTION, 'All users', this.statsUser === ALL_USERS_OPTION)]
-            .concat(names.map(name => this.optionHtml(name, name, name === this.statsUser)))
-            .join('');
-        select.value = this.statsUser;
+        const chips = document.getElementById('stats-user-chips');
+        if (!chips) return;
+
+        chips.innerHTML = [ALL_USERS_OPTION].concat(names).map(name => {
+            const selected = name === this.statsUser;
+            const label = name === ALL_USERS_OPTION ? 'Everyone' : name;
+            return `<button type="button" class="chip chip-sm${selected ? ' selected' : ''}" role="radio" aria-checked="${selected}" data-user="${this.escapeText(name)}">${this.escapeText(label)}</button>`;
+        }).join('');
+    }
+
+    renderStreak(stats) {
+        const setText = (id, text) => {
+            const element = document.getElementById(id);
+            if (element) element.textContent = text;
+        };
+        const practised = stats.days.filter(day => day.seconds > 0).length;
+        setText('stats-streak-text', `${this.getStreak(this.statsUser)}-day streak`);
+        setText('stats-streak-days', `Practiced ${practised} of the last ${this.statsRangeDays} days`);
+
+        const dots = document.getElementById('stats-streak-dots');
+        if (!dots) return;
+
+        const week = stats.days.slice(-7);
+        dots.innerHTML = week.map(day => `<span class="streak-day">
+                        <span class="streak-dot${day.seconds > 0 ? ' done' : ''}"></span>
+                        <span>${this.escapeText(this.formatDayLabel(day.date, 'narrow'))}</span>
+                    </span>`).join('');
+        if (dots.setAttribute) {
+            dots.setAttribute('aria-label', 'Last 7 days: ' + week.map(day =>
+                `${this.formatDayLabel(day.date, 'long')} ${day.seconds > 0 ? 'practiced' : 'not practiced'}`).join(', '));
+        }
     }
 
     // An average to the second is more precision than it deserves
@@ -2203,22 +2241,33 @@ class FlashcardApp {
         if (!chart) return;
 
         const maxSeconds = stats.days.reduce((max, day) => Math.max(max, day.seconds), 0);
-        // A long range has no room for a label under every bar
-        const labelEvery = stats.days.length > 10 ? 5 : 1;
+        const last = stats.days.length - 1;
+        // A long range has no room for a number on every bar, or a label under it
+        const isLong = stats.days.length > 10;
+        const descriptions = [];
 
         chart.innerHTML = stats.days.map((day, index) => {
             const height = maxSeconds > 0 ? Math.round((day.seconds / maxSeconds) * 100) : 0;
-            // Counted from today, so the last bar is always labelled and the rest stay evenly spaced
-            const showLabel = (stats.days.length - 1 - index) % labelEvery === 0;
-            const label = showLabel ? this.escapeText(this.formatDayLabel(day.date)) : '';
-            const tooltip = `${this.formatDayLabel(day.date, true)}: ${this.formatTime(day.seconds)}`;
-            return `<div class="chart-day" title="${this.escapeText(tooltip)}">
+            let label = '';
+            if (index === last) label = 'Today';
+            else if (!isLong || index === 0) label = this.formatDayLabel(day.date, isLong ? 'date' : 'short');
+            let value = '';
+            if (!isLong && day.seconds > 0) {
+                value = day.seconds < 60 ? '<1m' : `${Math.round(day.seconds / 60)}m`;
+            }
+            const description = `${this.formatDayLabel(day.date, 'long')}: ${this.formatTime(day.seconds)}`;
+            descriptions.push(description);
+            const classes = `chart-bar${day.seconds > 0 ? '' : ' empty'}${index === last ? ' today' : ''}`;
+            return `<div class="chart-day" title="${this.escapeText(description)}">
                         <div class="chart-bar-track">
-                            <div class="chart-bar${day.seconds > 0 ? '' : ' empty'}" style="height: ${height}%"></div>
+                            <span class="chart-value" style="bottom: ${height}%">${this.escapeText(value)}</span>
+                            <div class="${classes}" style="height: ${height}%"></div>
                         </div>
-                        <div class="chart-label">${label}</div>
+                        <div class="chart-label">${this.escapeText(label)}</div>
                     </div>`;
         }).join('');
+        if (chart.classList) chart.classList.toggle('long', isLong);
+        if (chart.setAttribute) chart.setAttribute('aria-label', `Time practiced per day. ${descriptions.join(', ')}`);
     }
 
     renderStatsUserTable(stats) {
@@ -2230,23 +2279,28 @@ class FlashcardApp {
             return;
         }
 
+        // Bars compare everyone, whoever is picked; the longest fills the width
+        const longest = stats.byUser[0].seconds;
         table.innerHTML = stats.byUser.map(entry => `
                 <div class="user-row${entry.user === this.statsUser ? ' selected' : ''}">
-                    <span class="user-name">${this.escapeText(entry.user)}</span>
-                    <span class="user-time">${this.escapeText(this.formatTime(entry.seconds))}</span>
-                    <span class="user-meta">${entry.sessions} session${entry.sessions !== 1 ? 's' : ''}, ${entry.cards} card${entry.cards !== 1 ? 's' : ''}</span>
+                    <div class="user-row-head">
+                        <span class="user-name">${this.escapeText(entry.user)}</span>
+                        <span class="user-time">${this.escapeText(this.formatTime(entry.seconds))}</span>
+                    </div>
+                    <div class="user-bar"><div class="user-bar-fill" style="width: ${longest > 0 ? Math.round((entry.seconds / longest) * 100) : 0}%"></div></div>
                 </div>`).join('');
     }
 
-    formatDayLabel(dateKey, long = false) {
+    // style: 'short' (Mon), 'narrow' (M), 'date' (Nov 16) or 'long' (Mon, Nov 16)
+    formatDayLabel(dateKey, style) {
         const [year, month, day] = dateKey.split('-').map(Number);
-        const date = new Date(year, month - 1, day);
-        if (long) {
-            return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-        }
-        return this.statsRangeDays > 10
-            ? date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-            : date.toLocaleDateString(undefined, { weekday: 'short' });
+        const options = {
+            short: { weekday: 'short' },
+            narrow: { weekday: 'narrow' },
+            date: { month: 'short', day: 'numeric' },
+            long: { weekday: 'short', month: 'short', day: 'numeric' }
+        };
+        return new Date(year, month - 1, day).toLocaleDateString(undefined, options[style]);
     }
 
     setStatsRange(days) {
@@ -2654,7 +2708,7 @@ class FlashcardApp {
         });
         this.listen('sync-retry-btn', 'click', () => this.resyncAccount());
 
-        // Stats tab controls
+        // Progress tab controls
         const range7Btn = document.getElementById('stats-range-7');
         if (range7Btn) {
             range7Btn.addEventListener('click', () => this.setStatsRange(7));
@@ -2665,12 +2719,14 @@ class FlashcardApp {
             range30Btn.addEventListener('click', () => this.setStatsRange(30));
         }
 
-        const statsUserSelect = document.getElementById('stats-user-select');
-        if (statsUserSelect) {
-            statsUserSelect.addEventListener('change', (e) => {
-                this.setStatsUser(e.target.value);
+        const statsUserChips = document.getElementById('stats-user-chips');
+        if (statsUserChips) {
+            statsUserChips.addEventListener('click', (e) => {
+                const chip = e.target.closest ? e.target.closest('[data-user]') : null;
+                if (chip) this.setStatsUser(chip.dataset.user);
             });
         }
+        this.listen('stats-start-btn', 'click', () => this.switchTab('study'));
 
         // Session options
         const shuffleCheckbox = document.getElementById('shuffle-checkbox');
@@ -3169,6 +3225,7 @@ class FlashcardApp {
         this.activeTab = tabName;
         if (document.body && document.body.classList) {
             document.body.classList.toggle('tab-manage', tabName === 'manage');
+            document.body.classList.toggle('tab-stats', tabName === 'stats');
         }
         
         // Update tab buttons

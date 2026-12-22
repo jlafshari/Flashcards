@@ -1074,206 +1074,399 @@ h1, h2, h3 {
     color: white;
 }
 
-/* Stats Tab */
-.stats-controls {
+/* Progress tab */
+body.tab-stats .container {
+    max-width: 1140px;
+}
+
+.progress-head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     flex-wrap: wrap;
-    gap: 15px;
-    background: var(--surface-muted);
-    padding: 15px;
-    border-radius: 16px;
+    gap: 16px;
     margin-bottom: 20px;
 }
 
-.stats-range {
-    display: flex;
-    gap: 8px;
-}
-
-.range-btn {
-    padding: 6px 14px;
-    border: 2px solid var(--border);
-    background: white;
-    border-radius: 12px;
-    cursor: pointer;
-    transition: all 0.3s;
-    font-weight: 500;
-    color: var(--text);
-    font-size: 0.85em;
-    font-family: inherit;
-}
-
-.range-btn:hover {
-    border-color: var(--accent);
-    color: var(--accent);
-}
-
-.range-btn.active {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: white;
+.progress-title {
+    margin-right: auto;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 30px;
 }
 
 .stats-user-filter {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--muted);
-    font-size: 0.9em;
+    min-width: 0;
+    max-width: 100%;
 }
 
-.stats-user-filter select {
-    padding: 6px 10px;
-    border: 2px solid var(--border);
-    border-radius: 12px;
-    background: white;
+.stats-user-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.stats-range {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    width: 200px;
+    padding: 4px;
+    background: var(--surface-muted);
+    border-radius: var(--radius-sm);
+}
+
+.range-btn {
+    min-height: 44px;
+    border: none;
+    border-radius: 9px;
+    background: none;
     color: var(--text);
-    font-size: 0.95em;
     font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
     cursor: pointer;
 }
 
-.stats-user-filter select:focus {
-    border-color: var(--accent);
+.range-btn.active {
+    background: var(--surface);
+    box-shadow: 0 1px 3px rgba(31, 42, 55, 0.15);
+    font-weight: 700;
+}
+
+.progress-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 20px;
+}
+
+.progress-column {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+}
+
+.progress-card,
+.stat-tile,
+.progress-empty {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+}
+
+.progress-card {
+    padding: 20px 22px;
+}
+
+.progress-card h2 {
+    margin-bottom: 16px;
+    font-size: 16px;
+    font-weight: 700;
 }
 
 .stats-summary {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 15px;
-    margin-bottom: 25px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
 }
 
 .stat-tile {
-    background: var(--surface-muted);
-    border-radius: 16px;
-    padding: 15px;
-    text-align: center;
+    display: flex;
+    flex-direction: column;
+    padding: 16px 18px;
+    border-radius: var(--radius-md);
 }
 
 .stat-tile-value {
-    display: block;
-    font-size: 1.4em;
-    font-weight: bold;
-    color: var(--accent);
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 24px;
 }
 
 .stat-tile-label {
-    display: block;
+    margin-top: 2px;
     color: var(--muted);
-    font-size: 0.85em;
-    margin-top: 4px;
+    font-size: 13px;
 }
 
-.stats-section {
-    margin-bottom: 25px;
-}
-
-.stats-section h2 {
-    font-size: 1.1em;
-    color: var(--text);
-    margin-bottom: 12px;
+.progress-chart-card {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
 }
 
 .stats-chart {
+    flex: 1;
     display: flex;
-    align-items: flex-end;
-    gap: 4px;
-    height: 180px;
-    padding: 10px;
-    background: var(--surface-muted);
-    border-radius: 16px;
+    gap: 16px;
+    min-height: 200px;
+}
+
+.stats-chart.long {
+    gap: 3px;
 }
 
 .chart-day {
     flex: 1;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    height: 100%;
     min-width: 0;
 }
 
+/* The bar's percentage height is of the room left under the number above it */
 .chart-bar-track {
     flex: 1;
-    width: 100%;
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
+    display: grid;
+    grid-template-rows: minmax(18px, 1fr);
+    justify-items: center;
+    align-items: end;
+    position: relative;
+    margin-top: 20px;
+    border-bottom: 1px solid var(--line);
+}
+
+.chart-value {
+    position: absolute;
+    margin-bottom: 4px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
 }
 
 .chart-bar {
-    width: 70%;
+    width: 100%;
+    max-width: 56px;
     min-height: 2px;
+    background: #5FB3A6;
+    border-radius: 6px 6px 2px 2px;
+}
+
+.chart-bar.today {
     background: var(--accent);
-    border-radius: 4px 4px 0 0;
-    transition: height 0.3s;
 }
 
 .chart-bar.empty {
     background: var(--border);
 }
 
+/* Same height whether or not the day has a label, so every baseline lines up */
 .chart-label {
+    height: 18px;
     margin-top: 6px;
-    font-size: 0.7em;
-    /* Same height whether or not the day has a text, so every baseline lines up */
-    height: 1.2em;
-    line-height: 1.2em;
-    flex: none;
     color: var(--muted);
+    font-size: 12px;
+    line-height: 18px;
+    text-align: center;
     white-space: nowrap;
-    /* Only every fifth day is labelled on a long range, so a label may spill over its
-       empty neighbours rather than being cut off */
-    overflow: visible;
+}
+
+/* On a long range only the first and last days are labelled, spilling inwards */
+.stats-chart.long .chart-day:first-child .chart-label {
+    align-self: flex-start;
+}
+
+.stats-chart.long .chart-day:last-child .chart-label {
+    align-self: flex-end;
+}
+
+.streak-card {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 20px 22px;
+    background: var(--accent-soft);
+    border-radius: 20px;
+    color: var(--accent-hover);
+}
+
+.streak-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.streak-icon,
+.progress-empty-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 50%;
+}
+
+.streak-icon {
+    width: 48px;
+    height: 48px;
+    background: var(--accent);
+    color: white;
+}
+
+.streak-icon svg {
+    width: 24px;
+    height: 24px;
+}
+
+.streak-text {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 24px;
+}
+
+.streak-days {
+    font-size: 14px;
+}
+
+.streak-dots {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.streak-day {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.streak-dot {
+    width: 28px;
+    height: 28px;
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+}
+
+.streak-dot.done {
+    background: var(--accent);
+}
+
+.who-card {
+    flex: 1;
 }
 
 .stats-user-table {
-    background: var(--surface-muted);
-    border-radius: 16px;
-    padding: 5px 15px;
-}
-
-.user-row {
     display: flex;
-    align-items: baseline;
-    gap: 12px;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--line);
+    flex-direction: column;
+    gap: 14px;
 }
 
-.user-row:last-child {
-    border-bottom: none;
+.user-row-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 6px;
+    font-size: 15px;
+}
+
+.user-name {
+    min-width: 0;
+    font-weight: 700;
+    overflow-wrap: anywhere;
 }
 
 .user-row.selected .user-name {
     color: var(--accent);
 }
 
-.user-name {
-    flex: 1;
-    font-weight: 600;
-    color: var(--text);
-    overflow-wrap: anywhere;
-}
-
 .user-time {
-    font-weight: bold;
-    color: var(--accent);
+    color: var(--muted);
+    white-space: nowrap;
 }
 
-.user-meta {
-    color: var(--muted);
-    font-size: 0.85em;
-    min-width: 150px;
-    text-align: right;
+.user-bar {
+    height: 10px;
+    overflow: hidden;
+    background: var(--surface-muted);
+    border-radius: 5px;
+}
+
+.user-bar-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 5px;
 }
 
 .stats-no-data {
     color: var(--muted);
-    padding: 10px 0;
+}
+
+.progress-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 32px 24px;
+    text-align: center;
+}
+
+.progress-empty p {
+    color: var(--muted);
+}
+
+.progress-empty-icon {
+    width: 72px;
+    height: 72px;
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.progress-empty-icon svg {
+    width: 34px;
+    height: 34px;
+}
+
+/* One column: streak, numbers, chart, then who practiced */
+@media (max-width: 899px) {
+    .progress-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .progress-column {
+        display: contents;
+    }
+
+    .streak-card { order: 1; }
+    .stats-summary { order: 2; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .progress-chart-card { order: 3; }
+    .who-card { order: 4; }
+
+    .stats-chart {
+        flex: none;
+        height: 190px;
+        min-height: 0;
+        gap: 10px;
+    }
+}
+
+@media (max-width: 600px) {
+    .progress-title {
+        font-size: 28px;
+    }
+
+    .stats-range {
+        width: 176px;
+    }
+
+    /* The people move to their own row, scrolling sideways if there are many */
+    .stats-user-filter {
+        order: 3;
+        flex-basis: 100%;
+    }
+
+    .stats-user-chips {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding: 4px;
+        margin: -4px;
+    }
+
+    .stats-user-chips .chip {
+        flex-shrink: 0;
+    }
 }
 
 @media (max-width: 600px) {
@@ -1307,33 +1500,6 @@ h1, h2, h3 {
         flex: 1;
         width: auto;
         min-width: 0;
-    }
-
-    .stats-summary {
-        grid-template-columns: repeat(2, 1fr);
-    }
-
-    .stats-controls {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .stats-range {
-        justify-content: center;
-    }
-
-    .range-btn {
-        flex: 1;
-    }
-
-    .user-row {
-        flex-wrap: wrap;
-    }
-
-    .user-meta {
-        min-width: 0;
-        text-align: left;
-        flex-basis: 100%;
     }
 }
 
@@ -2862,4 +3028,8 @@ body.tab-manage .container {
 .field-hint {
     font-weight: 400;
     color: var(--muted);
+}
+
+.progress-empty .btn {
+    font-family: inherit;
 }

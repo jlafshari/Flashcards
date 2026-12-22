@@ -88,11 +88,14 @@ const elementIds = [
     'add-card-btn', 'export-btn', 'import-merge-btn', 'import-replace-btn',
     'import-file-input', 'study-options', 'session-timer', 'pause-btn', 'end-session-btn',
     'timer-display', 'stats', 'study-content', 'user-select', 'user-chips', 'stats-tab', 'stats-summary',
-    'stats-empty', 'stats-chart', 'stats-chart-title', 'stats-user-table', 'stats-user-select',
+    'stats-empty', 'stats-chart', 'stats-chart-title', 'stats-user-table',
     'stats-range-7', 'stats-range-30', 'new-user-form', 'new-user-input',
     'new-user-save', 'new-user-cancel', 'local-user-controls', 'stats-user-filter',
     'account-bar', 'account-name', 'sync-status', 'sign-in-btn', 'sign-out-btn',
     'sync-banner', 'sync-retry-btn',
+    // Progress
+    'progress-content', 'stats-user-chips', 'stats-streak-text', 'stats-streak-days', 'stats-streak-dots',
+    'stats-start-btn',
     // My cards
     'card-form', 'card-form-title', 'card-form-error', 'save-another-btn', 'cancel-edit-btn',
     'form-topics', 'card-search', 'cards-topics', 'cards-empty', 'cards-sheet', 'cards-sheet-body',

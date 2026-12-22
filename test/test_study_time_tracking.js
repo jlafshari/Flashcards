@@ -356,4 +356,46 @@ test('the stats range is remembered across reloads', () => {
     assertEquals(new FlashcardApp().statsRangeDays, 30);
 });
 
+// --- Progress tab ---
+
+test('the streak counts back from today, per person', () => {
+    const app = appWithHistory([
+        logEntry('Maria', 0, 60, 1), logEntry('Maria', -1, 60, 1), logEntry('Maria', -2, 60, 1),
+        logEntry('Ivan', -3, 60, 1), logEntry('Maria', -5, 60, 1)
+    ]);
+    assertEquals(app.getStreak('Maria'), 3);
+    assertEquals(app.getStreak(), 4);
+    assertEquals(app.getStreak('Ivan'), 0);
+});
+
+test('a streak is kept until a whole day is missed', () => {
+    const app = appWithHistory([logEntry('Guest', -1, 60, 1), logEntry('Guest', -2, 60, 1)]);
+    assertEquals(app.getStreak(), 2);
+});
+
+test('with no history the empty state replaces the numbers', () => {
+    const app = appWithHistory([]);
+    app.updateStatsTab();
+    assertEquals(mockDOM['stats-empty'].style.display, 'flex');
+    assertEquals(mockDOM['progress-content'].style.display, 'none');
+});
+
+test('older history keeps the numbers showing in a quiet week', () => {
+    const app = appWithHistory([logEntry('Guest', -20, 60, 1)]);
+    app.updateStatsTab();
+    assertEquals(mockDOM['stats-empty'].style.display, 'none');
+    assertEquals(mockDOM['stats-streak-days'].textContent, 'Practiced 0 of the last 7 days');
+});
+
+test('picking a person updates the streak card, chips and numbers', () => {
+    const app = appWithHistory([logEntry('Guest', 0, 120, 4)]);
+    app.addPerson('Maria');
+    app.setStatsUser('Maria');
+    assertEquals(mockDOM['stats-empty'].style.display, 'flex');
+    app.setStatsUser('Guest');
+    assertEquals(mockDOM['stats-streak-text'].textContent, '1-day streak');
+    assert(mockDOM['stats-summary'].innerHTML.includes('2 min'), 'time practiced is shown');
+    assert(mockDOM['stats-user-chips'].innerHTML.includes('Everyone'), 'Everyone chip is offered');
+});
+
 finish();
