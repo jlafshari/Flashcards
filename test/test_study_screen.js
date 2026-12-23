@@ -24,6 +24,19 @@ test('finishing a session shows the summary instead of an alert', () => {
     assertEquals(app.summary.missedCards.map(c => c.english), ['e2']);
 });
 
+test('the last card counts when Got it ends the session', () => {
+    const app = sessionApp(3);
+    app.startSession();
+    app.sessionStartTime -= 60000; // sessions with no time in them are not recorded
+    app.markEasy();
+    app.markEasy();
+    app.markEasy();
+    assertEquals(app.inSession, false);
+    assertEquals(app.reviewedToday, 3);
+    assertEquals(app.storage.getItem('reviewedToday'), '3');
+    assertEquals(app.studySessions[0].cards, 3);
+});
+
 test('practising the missed cards starts a session on just those cards', () => {
     const app = sessionApp(3);
     app.startSession();

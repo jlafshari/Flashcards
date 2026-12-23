@@ -47,7 +47,8 @@ JSON. The caller is identified by the token's `sub`; every query is scoped to it
 
 Shapes match the browser app: a card's `clientId` is the app's numeric `id`, a session's
 `clientId` is its string `id`. `id` is accepted as an alias on input. Bodies over 1 MB are
-refused (413); bulk lists are capped at 10,000 entries; text fields at 500 characters.
+refused (413); bulk lists are capped at 10,000 entries; Bulgarian and
+English text at 500 characters, categories and names at 100.
 Validation failures are `400 {error}`.
 
 People: one account holds several family members. Each session records who studied in `user`
@@ -136,7 +137,7 @@ same locked wrangler and mongodb as the tests. It needs two repository secrets:
 ### 5. Frontend
 
 Fill in the root `config.js` with `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_AUDIENCE` and
-`API_BASE` (the Worker URL). These are public values and are committed.
+`API_BASE` (replace the deployed Worker URL; the localhost one is for local development). These are public values and are committed.
 
 ## Local development
 
@@ -151,8 +152,8 @@ from `npm run mongo:start` or a separate Atlas cluster/user. Production keeps `D
 from `wrangler.toml` and the `MONGODB_URI` secret set with `wrangler secret put`; nothing in
 `.dev.vars` is ever deployed.
 
-Point the frontend's `API_BASE` at `http://localhost:8787` and serve it with
-`python3 -m http.server 8080` from the repository root. Calls need a real Auth0 token; the
+Serve the frontend with `python3 -m http.server 8080` from the repository root. On localhost
+`config.js` already points it at `http://localhost:8787`. Calls need a real Auth0 token; the
 Auth0 dashboard's API "Test" tab issues one for curl:
 
 ```bash
@@ -181,6 +182,6 @@ npm run mongo:stop
   a socket across requests, so a module-level client would fail. If latency matters later,
   move the `MongoClient` into a Durable Object.
 - Atlas M0: 512 MB, about 100 operations/second, no backups. Export cards from the app's
-  Manage tab if you want a copy.
+  My cards tab if you want a copy.
 - Workers Free: 100,000 requests/day, 10 ms CPU per request (waiting on the database does not count).
 - CORS allows only the origins in `ALLOWED_ORIGINS`.
