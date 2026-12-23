@@ -1209,6 +1209,7 @@ class FlashcardApp {
                 // If we're on the last card, end the session
                 // (User has reviewed all cards they wanted to review)
                 if (this.currentCardIndex === filteredCards.length - 1) {
+                    this.incrementReviewCount(); // nextCard() counts every other card
                     this.showSessionComplete();
                     return;
                 }
