@@ -4,76 +4,81 @@ A simple, user-friendly flashcard web application for learning English from Bulg
 
 ## Features
 
-- ✨ **Simple Interface** - Clean, intuitive design that's easy to understand and use
-- 🎴 **Card Management** - Add, view, and delete flashcards with Bulgarian and English text
-- 🏷️ **Categories** - Organize cards by category (e.g., Greetings, Food, Verbs) and filter by category when studying
-- 🔄 **Bidirectional Testing** - Study from Bulgarian to English OR English to Bulgarian
-- 🔄 **Flip Animation** - Click or press Space/Enter to flip cards and reveal translations
-- ⌨️ **Keyboard Navigation** - Use arrow keys to navigate between cards
-- 💾 **Automatic Saving** - All cards are saved to browser local storage
-- 📊 **Study Tracking** - See how many cards you've reviewed today
-- 📥📤 **Import/Export** - Backup and share your cards with CSV files
-- 🚫 **No Limits** - Review as many cards as you want, whenever you want
+- 🎴 **My cards** - Add, edit, delete and search flashcards with Bulgarian and English text
+- 🏷️ **Topics** - Group cards by topic (e.g., Greetings, Food, Verbs) and choose which topics to study
+- 🔄 **Both directions** - Study Bulgarian → English or English → Bulgarian
+- 🎯 **Study sessions** - Pick 5, 10, 20 or all cards, shuffle them, and see a summary at the end
+- 🔊 **Read aloud** - Hear the side of the card that is showing (in browsers with speech support)
+- ⏭️ **Skip for now** - Leave a card out of sessions until you bring it back
+- 📊 **Progress** - Minutes per day, streak and who practiced, over 7 or 30 days
+- 👨‍👩‍👧 **Family members** - Keep each person's study time under their own name
+- 📥📤 **Backup & import** - Save and load your cards as CSV files
+- 💾 **Automatic saving** - In this browser, or in your account when signed in
+- 🚫 **No daily limits** - Review as many cards as you want, whenever you want
 
 ## Getting Started
 
 ### Option 1: Open Locally
 1. Download the repository
 2. Open `index.html` in any modern web browser
-3. Start adding flashcards!
+3. Start studying the 10 sample cards, or add your own
 
 ### Option 2: Use a Web Server
 ```bash
-# Using Python
-python3 -m http.server 8000
-
-# Using Node.js
-npx http-server
+python3 -m http.server 8080
 ```
 
-Then navigate to `http://localhost:8000` in your browser.
+Then navigate to `http://localhost:8080` in your browser. Signing in needs a web server on this
+port, because Auth0 only accepts the addresses set up in [api/README.md](../api/README.md). On
+localhost the app also expects the API to be running locally (`npm run dev` in `api/`).
 
 ## How to Use
 
 ### Adding Cards
-1. Click the **"Manage Cards"** tab
-2. Enter a Bulgarian word or phrase in the first field
-3. Enter the English translation in the second field
-4. (Optional) Enter a category like "Greetings", "Food", or "Verbs"
-5. Click **"Add Card"** or press Enter
+1. Click the **"My cards"** tab. On a phone or tablet, then tap **"Add a card"**
+2. Enter the Bulgarian and the English
+3. Choose a topic, or **"+ New topic"** to name a new one. Every card you add needs a topic
+4. Click **"Save card"** or press Enter. **"Save and add another"** keeps the form open
 
 ### Studying Cards
-1. Click the **"Study"** tab to review your flashcards
-2. **Filter by category** (if you have categorized cards):
-   - Check/uncheck categories to study specific topics
-   - All categories are shown by default
-   - Your selection is remembered for next time
-3. **Choose your study direction:**
-   - **Bulgarian → English**: See Bulgarian word, guess the English translation
-   - **English → Bulgarian**: See English word, guess the Bulgarian translation
-4. Click on a card or press Space/Enter to flip and see the translation
-5. After flipping, indicate if the card was:
-   - **Easy ✓** (press **1**) - You knew it well, counts toward daily review
-   - **Review Again ↻** (press **2**) - Needs more practice, moves to next without counting
-   - When you use a keyboard shortcut, the button will **pulse and glow** to show which option was selected
-6. Use the **Previous/Next** buttons or arrow keys (← →) to navigate
-7. Review as many cards as you like - there are no daily limits!
+1. On the **"Study"** tab, choose who's studying, the topics, the direction, how many cards, and
+   whether to shuffle. All topics are included by default
+2. Click **"Start"**
+3. Click the card, click **"Show answer"** or press Space/Enter to flip it
+4. After flipping, choose:
+   - **Got it** (press **1**) - You knew it
+   - **Again** (press **2**) - The card comes back at the end of the session
+   - **Skip for now** (press **3**) - Leaves the card out of this and future sessions until you
+     bring it back from My cards
+5. Use **Previous/Next** or the arrow keys (← →) to move between cards without answering
+6. When the session ends you see how many you got, how many to practice, and the time. You can go
+   straight into a session of just the cards you missed
 
-The app remembers your preferred study direction and category filter, so you can focus on what you want to practice!
-
-### Import/Export Cards
-- **Export**: Click "Export Cards" to save all your cards to a CSV file
-  - Format: English, Bulgarian, Category (3 columns)
-  - Use this to backup your cards or share with others
-- **Import (Merge)**: Add cards from a CSV file without deleting existing cards
-- **Import (Replace)**: Replace all cards with cards from a CSV file
-- CSV files can have 2 columns (English, Bulgarian) or 3 columns (English, Bulgarian, Category)
-- See `test_import_categories.csv` for an example format
+Every card you move past counts towards "Reviewed Today", whichever answer you choose. You can open
+another tab during a session: it is kept, and its clock stops until you come back. The app remembers
+your topics, direction, number of cards and shuffle setting.
 
 ### Managing Cards
-- View all your cards in the **"Manage Cards"** tab
-- Each card shows Bulgarian, English, and Category (if set)
-- Click **"Delete"** to remove cards you no longer need
+- Search in Bulgarian or English, or show one topic, on the **"My cards"** tab
+- Each card can be edited, skipped or deleted. On a phone, tap **⋯** on the card first
+- **Skip for now** leaves a card out of sessions; **Bring back** returns it. Bring a skipped card
+  back before editing it on a wide screen
+- After deleting a card you can click **"Undo"** for a few seconds
+
+### Backup & Import
+In the **Backup & import** section of My cards:
+- **Download a backup (CSV)** saves all your cards. Columns: English, Bulgarian, Category (the topic)
+- **Add cards from a file** adds the cards in a CSV file, leaving out ones you already have
+- **Replace all my cards…** deletes your cards and uses the ones in the file instead
+- Files can have 2 columns (English, Bulgarian) or 3 (with Category). Cards without a category
+  appear as "Uncategorized"
+- See [test_import_categories.csv](../test/test_import_categories.csv) for an example
+
+### Family Members and Progress
+- Add a person with **"+ Add"** on the Study tab. Rename or remove people under **"Family members"**.
+  Guest is built in
+- Removing someone keeps their past study time in the Everyone totals
+- The **"Progress"** tab shows everyone or one person, for the last 7 or 30 days
 
 ## Key Differences from Anki
 
@@ -84,29 +89,28 @@ This app was designed to be simpler and more flexible than Anki:
 3. **Simpler UI** - Clear tabs and straightforward controls
 4. **Instant Start** - No complex setup or deck configuration
 5. **Browser-Based** - Works in any modern web browser
-6. **Lightweight** - Just three files (HTML, CSS, JavaScript)
+6. **Lightweight** - Plain HTML, CSS and JavaScript
 
 ## Technical Details
 
-- **Pure JavaScript** - No frameworks or build tools required
-- **Local Storage** - All data stored in browser (no server needed)
+- **Pure JavaScript** - No frameworks or build tools. The page loads its fonts from Google Fonts and
+  the sign-in library from Auth0
+- **Files** - `index.html`, `styles.css`, `app.js`, `config.js` (account settings) and `favicon.svg`
+- **Storage** - Browser local storage, plus the optional account API in `api/`
 - **Responsive Design** - Works on desktop and mobile devices
-- **Keyboard Shortcuts**:
-  - Arrow keys (← →) for navigation
-  - Space/Enter to flip cards
-  - **1** for Easy (after flipping)
-  - **2** for Review Again (after flipping)
+- **Keyboard shortcuts** (during a session):
+  - ← → to move between cards
+  - Space/Enter to flip
+  - **1** Got it, **2** Again, **3** Skip for now (after flipping)
 
 ## Testing
 
-This project includes comprehensive testing tools to ensure quality:
+```bash
+node test/run_all.js          # frontend
+cd api && npm install && npm test   # API
+```
 
-- **Unit Tests**: Open `test_app.html` for automated unit tests
-- **End-to-End Tests**: Open `test_e2e.html` for user workflow testing  
-- **File Validation**: Run `node validate_html.js` to verify structure
-- **Manual Testing**: See `TESTING.md` for detailed testing guide
-
-For complete testing instructions, see [TESTING.md](TESTING.md).
+See [TESTING.md](TESTING.md) for writing tests and a manual checklist.
 
 ## Deploying
 
@@ -134,7 +138,7 @@ Deploys are automated with GitHub Actions: merging to `main` is the deploy. Firs
 ### Gotchas
 
 - **New frontend files do not ship by default.** The deploy copies only `index.html app.js
-  styles.css config.js` into `_site/`. If the page needs another file (image, script), add it to
+  styles.css config.js favicon.svg` into `_site/`. If the page needs another file (image, script), add it to
   the "Stage site files" `cp` line in `deploy.yml`. Keeping new code inside `app.js` avoids this.
 - **Frontend and API deploy in parallel.** For a feature that changes both, make the API change
   backward-compatible, or merge the API part first as its own PR.
@@ -155,9 +159,9 @@ Works in all modern browsers:
 
 ## Data Storage
 
-Out of the box, all flashcards are stored in your browser's local storage. This means:
+Until you sign in, all flashcards are stored in your browser's local storage. This means:
 - ✅ Your data stays private on your device
-- ✅ No account or internet connection needed
+- ✅ No account needed
 - ⚠️ Clearing browser data will delete your cards
 - ⚠️ Cards are not synced across devices
 
@@ -167,12 +171,12 @@ The app can also sign users in and keep each person's cards, study history and
 preferences in a database, so they follow you between devices. This uses three free
 services: Auth0 for sign-in, a Cloudflare Worker (`api/`) for the API, and a MongoDB Atlas
 free cluster for storage. The one-time setup, and how to fill in the root `config.js`, is
-in [api/README.md](../api/README.md). With `config.js` left empty the app behaves exactly
-as described above.
+in [api/README.md](../api/README.md). With `config.js` left empty there is
+no sign-in, and cards stay in the browser.
 
 When signed in:
-- The "Studying as" picker is replaced by your account; the first sign-in uploads whatever
-  this browser already had.
+- One account is shared by the family: you still choose who's studying, and the list of people is
+  saved in the account. The first sign-in uploads whatever this browser already had.
 - Changes are saved to the account as you make them. If the server cannot be reached they
   wait in this browser and are sent when the connection returns.
 - Signing out keeps the account data on the server and leaves the browser-only (Guest) deck as it was.
@@ -181,10 +185,7 @@ When signed in:
 
 Potential features for future versions:
 - Multiple decks for different topics
-- Shuffle/randomize card order
-- Search cards by text
 - Dark mode
-- Progress statistics and graphs
 - Spaced repetition algorithm
 
 ## License
