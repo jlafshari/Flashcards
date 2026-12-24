@@ -1743,6 +1743,17 @@ kbd {
     margin: 0 auto;
 }
 
+/* Desktop: a card 15% larger both ways, so longer phrases fit */
+@media (min-width: 900px) {
+    .study-session {
+        max-width: 644px;
+    }
+
+    .study-session .flashcard {
+        height: 414px;
+    }
+}
+
 .session-top {
     display: flex;
     align-items: center;

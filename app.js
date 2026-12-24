@@ -1696,6 +1696,46 @@ class FlashcardApp {
         window.speechSynthesis.speak(utterance);
     }
     
+    // Shrinks the text on each side of the card until it fits. Sizes depend on the card's size and
+    // the loaded fonts, so this runs again when either changes.
+    fitCardText() {
+        if (!this.cardFitBound) {
+            this.cardFitBound = true;
+            if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+                window.addEventListener('resize', () => this.fitCardText());
+            }
+            if (document.fonts && typeof document.fonts.addEventListener === 'function') {
+                document.fonts.addEventListener('loadingdone', () => this.fitCardText());
+            }
+        }
+        this.fitText(document.getElementById('card-front-text'));
+        this.fitText(document.getElementById('card-back-text'));
+    }
+
+    fitText(element) {
+        const MIN_SIZE = 14;
+        const side = element && element.parentElement;
+        if (!side) return;
+        element.style.fontSize = ''; // back to the stylesheet's size
+        if (!side.clientHeight) return; // not on screen, so there is nothing to measure
+
+        const padding = getComputedStyle(side);
+        const maxHeight = side.clientHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom);
+        const maxWidth = side.clientWidth - parseFloat(padding.paddingLeft) - parseFloat(padding.paddingRight);
+        // The content is centered, so it spills out of the top too and scrollHeight would miss that.
+        // The width is too big when a single word is wider than the card.
+        const overflows = () => {
+            const height = element.offsetTop + element.offsetHeight - side.firstElementChild.offsetTop;
+            return height > maxHeight || element.offsetWidth > maxWidth;
+        };
+
+        let size = parseFloat(getComputedStyle(element).fontSize);
+        while (size > MIN_SIZE && overflows()) {
+            size = Math.max(size - 1, MIN_SIZE);
+            element.style.fontSize = `${size}px`;
+        }
+    }
+
     updateCardDisplay() {
         // Get filtered cards based on session cards
         const filteredCards = this.inSession ? this.getFilteredCards() : this.sessionCards;
@@ -1725,6 +1765,7 @@ class FlashcardApp {
         document.getElementById('card-back-text').textContent = backText;
         // The back repeats the question, small, above the answer
         document.getElementById('card-back-question').textContent = frontText;
+        this.fitCardText();
 
         const speakBtn = document.getElementById('speak-btn');
         if (speakBtn) speakBtn.style.display = this.speechSupported() ? '' : 'none';
