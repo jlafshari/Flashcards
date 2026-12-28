@@ -1,12 +1,14 @@
 # Flashcards
 
-A simple, user-friendly flashcard web application for learning English from Bulgarian.
+A simple, user-friendly flashcard web application for families practicing languages and math.
 
 ## Features
 
-- 🎴 **My cards** - Add, edit, delete and search flashcards with Bulgarian and English text
+- 🗂️ **Decks** - One deck per language or for math, all in the same account
+- ➗ **Math facts** - Ready-made addition, subtraction, multiplication and division facts up to 10
+- 🎴 **My cards** - Add, edit, delete and search flashcards
 - 🏷️ **Topics** - Group cards by topic (e.g., Greetings, Food, Verbs) and choose which topics to study
-- 🔄 **Both directions** - Study Bulgarian → English or English → Bulgarian
+- 🔄 **Both directions** - Study a language deck from either side; math shows the question first
 - 🎯 **Study sessions** - Pick 5, 10, 20 or all cards, shuffle them, and see a summary at the end
 - 🔊 **Read aloud** - Hear the side of the card that is showing (in browsers with speech support)
 - ⏭️ **Skip for now** - Leave a card out of sessions until you bring it back
@@ -21,7 +23,8 @@ A simple, user-friendly flashcard web application for learning English from Bulg
 ### Option 1: Open Locally
 1. Download the repository
 2. Open `index.html` in any modern web browser
-3. Start studying the 10 sample cards, or add your own
+3. On the welcome screen, pick a language or math. Bulgarian and Spanish come with 10 starter cards;
+   any other language starts empty. The **?** in the header opens the welcome again to add a deck
 
 ### Option 2: Use a Web Server
 ```bash
@@ -36,7 +39,7 @@ localhost the app also expects the API to be running locally (`npm run dev` in `
 
 ### Adding Cards
 1. Click the **"My cards"** tab. On a phone or tablet, then tap **"Add a card"**
-2. Enter the Bulgarian and the English
+2. Enter both sides of the card (math decks have **+ − × ÷** buttons)
 3. Choose a topic, or **"+ New topic"** to name a new one. Every card you add needs a topic
 4. Click **"Save card"** or press Enter. **"Save and add another"** keeps the form open
 
@@ -59,7 +62,8 @@ another tab during a session: it is kept, and its clock stops until you come bac
 your topics, direction, number of cards and shuffle setting.
 
 ### Managing Cards
-- Search in Bulgarian or English, or show one topic, on the **"My cards"** tab
+- Change, rename or delete a deck with the picker at the top of **Study** or **My cards**
+- Search either side, or show one topic, on the **"My cards"** tab
 - Each card can be edited, skipped or deleted. On a phone, tap **⋯** on the card first
 - **Skip for now** leaves a card out of sessions; **Bring back** returns it. Bring a skipped card
   back before editing it on a wide screen
@@ -67,10 +71,12 @@ your topics, direction, number of cards and shuffle setting.
 
 ### Backup & Import
 In the **Backup & import** section of My cards:
-- **Download a backup (CSV)** saves all your cards. Columns: English, Bulgarian, Category (the topic)
+- **Download a backup (CSV)** saves every deck. It starts with the header row `Front,Back,Topic,Deck`
 - **Add cards from a file** adds the cards in a CSV file, leaving out ones you already have
-- **Replace all my cards…** deletes your cards and uses the ones in the file instead
-- Files can have 2 columns (English, Bulgarian) or 3 (with Category). Cards without a category
+- **Replace all my cards…** deletes your cards and uses the ones in the file instead. With an older
+  file (no header) only the open deck is replaced
+- Older files without the header still import into the open deck, as 2 columns (back, front) or 3
+  (with topic). Cards without a topic
   appear as "Uncategorized"
 - See [test_import_categories.csv](../test/test_import_categories.csv) for an example
 
@@ -85,9 +91,9 @@ In the **Backup & import** section of My cards:
 This app was designed to be simpler and more flexible than Anki:
 
 1. **No Daily Limits** - Review as many cards as you want, anytime
-2. **Bidirectional Testing** - Easily switch between Bulgarian→English and English→Bulgarian
+2. **Bidirectional Testing** - Easily switch which side of a language card shows first
 3. **Simpler UI** - Clear tabs and straightforward controls
-4. **Instant Start** - No complex setup or deck configuration
+4. **Instant Start** - Pick a language or math and start
 5. **Browser-Based** - Works in any modern web browser
 6. **Lightweight** - Plain HTML, CSS and JavaScript
 
@@ -184,7 +190,6 @@ When signed in:
 ## Future Enhancements
 
 Potential features for future versions:
-- Multiple decks for different topics
 - Dark mode
 - Spaced repetition algorithm
 

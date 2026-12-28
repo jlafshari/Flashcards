@@ -3044,3 +3044,467 @@ body.tab-manage .container {
 .progress-empty .btn {
     font-family: inherit;
 }
+
+/* Decks and the welcome */
+[hidden].deck-button,
+[hidden].math-symbols,
+[hidden].study-group,
+[hidden].welcome,
+.welcome [hidden],
+[hidden].btn-add-card {
+    display: none !important;
+}
+
+.header-end {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    min-width: 0;
+}
+
+.help-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    border: none;
+    border-radius: 22px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+    order: 0;
+}
+
+.help-btn:hover {
+    background: var(--surface-muted);
+    color: var(--text);
+}
+
+.help-btn svg {
+    width: 24px;
+    height: 24px;
+}
+
+.deck-button,
+.deck-option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 64px;
+    padding: 10px 14px;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--text);
+    font-family: var(--font-body);
+    text-align: left;
+    cursor: pointer;
+}
+
+.deck-button {
+    margin-bottom: 20px;
+}
+
+.deck-button:hover,
+.deck-option:hover,
+.deck-option.selected {
+    border-color: var(--accent);
+}
+
+.deck-option.selected {
+    background: var(--accent-soft);
+}
+
+.deck-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.deck-icon svg {
+    width: 22px;
+    height: 22px;
+}
+
+.deck-text {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+}
+
+.deck-name {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 17px;
+    overflow-wrap: anywhere;
+    text-align: left;
+}
+
+.deck-info {
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.deck-chevron {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    color: var(--muted);
+}
+
+.deck-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#deck-sheet .sheet-panel {
+    max-height: 92vh;
+    overflow-y: auto;
+}
+
+#deck-sheet .sheet-body {
+    gap: 10px;
+}
+
+#deck-sheet .btn,
+.welcome-main,
+#add-deck-btn {
+    min-height: 52px;
+    border-radius: var(--radius-md);
+    font-weight: 700;
+}
+
+#add-deck-btn {
+    margin-top: 14px;
+}
+
+.deck-name-input,
+.welcome .field input,
+.welcome .field select {
+    width: 100%;
+    height: 48px;
+    padding: 0 14px;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    font-family: var(--font-body);
+    font-size: 17px;
+    font-weight: 400;
+    color: var(--text);
+}
+
+.math-symbols {
+    display: flex;
+    gap: 8px;
+    margin-top: -8px;
+}
+
+.math-symbols button {
+    width: 52px;
+    height: 44px;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 20px;
+    cursor: pointer;
+}
+
+.card-form.no-deck {
+    display: none;
+}
+
+.welcome {
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    overflow-y: auto;
+    background: var(--bg);
+}
+
+body.welcome-open {
+    overflow: hidden;
+}
+
+.welcome-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 12px 20px;
+}
+
+.welcome-body {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 0 20px calc(32px + env(safe-area-inset-bottom));
+}
+
+.welcome-intro h1 {
+    margin-bottom: 6px;
+    font-size: 28px;
+    line-height: 1.2;
+}
+
+.welcome-intro h1:focus,
+.welcome-ready h2:focus {
+    outline: none;
+}
+
+.welcome-art {
+    display: flex;
+    justify-content: center;
+    margin: 4px 0 20px;
+}
+
+.welcome-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 150px;
+    height: 104px;
+    border: 1.5px solid #D9E8E4;
+    border-radius: 18px;
+    background: var(--surface);
+    box-shadow: 0 8px 20px rgba(31, 42, 55, 0.1);
+    transform: rotate(-6deg);
+}
+
+.welcome-card + .welcome-card {
+    margin-left: -20px;
+    transform: rotate(5deg);
+}
+
+.welcome-card span {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 24px;
+}
+
+.welcome-card i {
+    width: 32px;
+    height: 2px;
+    background: #B6DDD6;
+}
+
+.welcome-card b {
+    color: var(--accent);
+}
+
+.welcome-how {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 16px;
+    list-style: none;
+}
+
+.welcome-how li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 15px;
+}
+
+.welcome-how li > span:last-child,
+.welcome-how strong {
+    display: block;
+}
+
+.welcome-how li > span:last-child > span,
+.welcome-note,
+.choice-help,
+.choice-native {
+    color: var(--muted);
+}
+
+.welcome-number,
+.welcome-done {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-family: var(--font-display);
+    font-weight: 800;
+}
+
+.welcome-done {
+    align-self: center;
+    width: 80px;
+    height: 80px;
+    font-size: 38px;
+}
+
+.welcome-step {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.welcome-ready {
+    text-align: center;
+}
+
+.welcome-note {
+    font-size: 14px;
+    line-height: 1.45;
+    text-align: center;
+}
+
+.welcome-back {
+    align-self: flex-start;
+    min-height: 44px;
+    border: none;
+    background: none;
+    color: var(--muted);
+    font-family: var(--font-body);
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.choice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    padding: 8px 14px;
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 16px;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+}
+
+.choice[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.choice-kind {
+    min-height: 72px;
+    font-size: 18px;
+}
+
+.choice-name {
+    flex: 1;
+}
+
+.choice-help {
+    display: block;
+    font-size: 14px;
+    font-weight: 400;
+}
+
+.choice-native {
+    margin-left: 4px;
+    font-weight: 400;
+}
+
+.choice-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    border: 2px solid #8F8678;
+    border-radius: 50%;
+    background: var(--surface);
+    color: transparent;
+    font-size: 12px;
+}
+
+.choice-check .choice-mark {
+    border-radius: 6px;
+}
+
+.choice[aria-pressed="true"] .choice-mark {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+}
+
+.choice-tag {
+    padding: 3px 9px;
+    border-radius: 10px;
+    background: #D3EBE6;
+    color: var(--accent-hover);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.choice-example {
+    color: var(--accent);
+    font-family: var(--font-display);
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.choice-chevron {
+    width: 20px;
+    height: 20px;
+    color: var(--muted);
+}
+
+@media (min-width: 900px) {
+    .welcome-body {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+        gap: 56px;
+        max-width: 1000px;
+        padding-top: 24px;
+    }
+}
+
+/* Phones show the introduction on the first step only */
+@media (max-width: 899px) {
+    .welcome:not([data-step="start"]) .welcome-intro {
+        display: none;
+    }
+}
+
+/* The browser's own arrows differ and sit against the edge, so both lists draw the same one */
+.welcome .field select,
+.welcome .field input[list] {
+    -webkit-appearance: none;
+    appearance: none;
+    padding-right: 44px;
+    background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235B6472' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 16px center / 18px;
+}
+
+/* Kept clickable, but unseen, over the drawn arrow */
+.welcome .field input[list]::-webkit-calendar-picker-indicator {
+    opacity: 0;
+    margin-right: -28px;
+    width: 18px;
+    cursor: pointer;
+}

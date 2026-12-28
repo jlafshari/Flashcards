@@ -14,11 +14,10 @@ function storedCards() {
 
 // --- cards ---
 
-test('first run seeds 10 sample cards and saves them', () => {
+test('a first run has no cards or decks until one is chosen', () => {
     localStorage.clear();
     const app = new FlashcardApp();
-    assertEquals(app.cards.length, 10);
-    assertEquals(storedCards().length, 10);
+    assertEquals([app.cards.length, app.decks.length], [0, 0]);
 });
 
 test('an empty saved deck stays empty (no sample cards)', () => {

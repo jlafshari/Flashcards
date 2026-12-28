@@ -95,16 +95,31 @@ test('exportCards: says so and exports nothing when there are no cards', () => {
     assert(exported === null, 'Should not create a CSV');
 });
 
-test('exportCards: writes english, bulgarian, category per line', () => {
+test('exportCards: writes a header, then front, back, topic and deck per line', () => {
     const app = createApp();
     app.addCard('Здравей', 'Hello', 'Greetings');
     app.addCard('Да', 'Yes', '');
     app.exportCards();
-    assertEquals(exported.text.split('\n'), ['Hello,Здравей,Greetings', 'Yes,Да,']);
+    assertEquals(exported.text.split('\n'), ['Front,Back,Topic,Deck', 'Здравей,Hello,Greetings,Bulgarian', 'Да,Yes,,Bulgarian']);
     assert(exported.type.startsWith('text/csv'), 'Should be a CSV blob');
 });
 
 // --- importCards ---
+
+test('importCards: a backup with a header fills each deck it names, making the missing ones', () => {
+    const app = createApp();
+    importCsv(app, '\uFEFFFront,Back,Topic,Deck\nЗдравей,Hello,Greetings,Bulgarian\n7 × 8,56,7 times table,Math\nHola,Hello,Greetings,Spanish');
+    assertEquals(app.decks.map(d => [d.name, d.type, d.front.name]),
+        [['Bulgarian', 'language', 'Bulgarian'], ['Math', 'math', 'Question'], ['Spanish', 'language', 'Spanish']]);
+    assertEquals(app.cards.map(c => c.front), ['Здравей', '7 × 8', 'Hola']);
+});
+
+test('importCards: replacing from an older file only replaces the open deck', () => {
+    const app = createApp();
+    importCsv(app, 'Front,Back,Topic,Deck\nДа,Yes,,Bulgarian\n2 + 2,4,,Math');
+    importCsv(app, 'No,Не', true);
+    assertEquals(app.cards.map(c => c.front), ['2 + 2', 'Не']);
+});
 
 test('importCards: reads english, bulgarian, category columns', () => {
     const app = createApp();
