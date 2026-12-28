@@ -5,7 +5,10 @@ const { request, repo, raw } = await makeApp();
 await test('POST /cards stores a card and returns it with 201', async () => {
     const res = await request('POST', '/cards', { token: 'alice', body: sampleCard({ bulgarian: '  Здравей ', category: ' Greetings ' }) });
     assertEquals(res.status, 201);
-    assertEquals(res.json, sampleCard());
+    assertEquals(res.json, {
+        clientId: 1700000000000, front: 'Здравей', back: 'Hello', deckId: 'bulgarian', category: 'Greetings',
+        createdAt: '2026-01-01T00:00:00.000Z', buried: false, bulgarian: 'Здравей', english: 'Hello'
+    });
     const stored = await raw.cards();
     assertEquals(stored.length, 1);
     assertEquals(stored[0].userId, 'auth0|alice');
@@ -26,7 +29,7 @@ await test('POST /cards accepts the app\'s `id` as an alias for clientId and dro
 await test('POST /cards rejects empty text, bad ids and non-JSON', async () => {
     let res = await request('POST', '/cards', { token: 'alice', body: sampleCard({ clientId: 3, english: '   ' }) });
     assertEquals(res.status, 400);
-    assertEquals(res.json.error, 'english must not be empty');
+    assertEquals(res.json.error, 'back must not be empty');
 
     res = await request('POST', '/cards', { token: 'alice', body: sampleCard({ clientId: -1 }) });
     assertEquals(res.status, 400);
@@ -57,7 +60,7 @@ await test('GET /bootstrap returns only the caller\'s cards, oldest first', asyn
     assertEquals(res.json.cards.map(c => c.clientId), [5, 1700000000000, 2]);
     assert(res.json.cards.every(c => !('userId' in c)), 'userId never leaks');
     assertEquals(res.json.studySessions, []);
-    assertEquals(res.json.preferences.studyDirection, 'bg-en');
+    assertEquals(res.json.preferences.studyDirection, 'front-back');
 });
 
 await test('PATCH /cards/:id updates only the given fields', async () => {

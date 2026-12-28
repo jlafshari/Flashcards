@@ -99,13 +99,13 @@ console.log('✓ Test 7 passed');
 // Test 8: Direction change blocked during session
 console.log('\nTest 8: Direction change blocked in session...');
 const app8 = createTestApp();
-app8.direction = 'bg-en';
+app8.direction = 'front-back';
 app8.startSession();
-app8.setDirection('en-bg');
-console.assert(app8.direction === 'bg-en', 'Direction should not change during session');
+app8.setDirection('back-front');
+console.assert(app8.direction === 'front-back', 'Direction should not change during session');
 app8.endSession();
-app8.setDirection('en-bg');
-console.assert(app8.direction === 'en-bg', 'Direction should change when not in session');
+app8.setDirection('back-front');
+console.assert(app8.direction === 'back-front', 'Direction should change when not in session');
 console.log('✓ Test 8 passed');
 
 // Test 9: Category filtering before session

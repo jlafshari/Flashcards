@@ -42,8 +42,8 @@ function mockFetch(routes = {}) {
     return calls;
 }
 
-const sampleCard = { id: 1700000000000, bulgarian: 'Здравей', english: 'Hello', category: 'Greetings', createdAt: '2026-01-01T00:00:00.000Z', buried: false };
-const apiCard = { clientId: 1700000000000, bulgarian: 'Здравей', english: 'Hello', category: 'Greetings', createdAt: '2026-01-01T00:00:00.000Z', buried: false };
+const sampleCard = { id: 1700000000000, front: 'Здравей', back: 'Hello', deckId: 'bulgarian', category: 'Greetings', createdAt: '2026-01-01T00:00:00.000Z', buried: false };
+const apiCard = { clientId: 1700000000000, front: 'Здравей', back: 'Hello', bulgarian: 'Здравей', english: 'Hello', deckId: 'bulgarian', category: 'Greetings', createdAt: '2026-01-01T00:00:00.000Z', buried: false };
 
 function makeAdapter(statuses = []) {
     const api = new ApiClient('https://api.test/', async () => 'tok-123');
@@ -74,7 +74,7 @@ await test('each card, session and preference change becomes one request with th
     assertEquals(calls[1].body, { buried: true });
     assertEquals(calls[2].body, undefined, 'DELETE has no body');
     assertEquals(calls[3].body, { cards: [apiCard] }, 'merge import is a bulk add');
-    assertEquals(calls[4].body, { cards: [apiCard], replace: true }, 'replace import replaces');
+    assertEquals(calls[4].body, { cards: [apiCard], replace: true, allDecks: true }, 'replace import replaces');
     assertEquals(calls[5].body, { clientId: 's-1', user: 'alice', date: '2026-11-03', startedAt: '2026-11-03T10:00:00.000Z', seconds: 90, cards: 4 }, 'session says who studied');
     assertEquals(calls[6].body.studyDirection, 'en-bg');
     assertEquals(calls[0].url, 'https://api.test/cards', 'trailing slash on API_BASE handled');
@@ -90,7 +90,7 @@ await test('changes wait in a persisted queue while offline and replay in order 
     const adapter = makeAdapter(statuses);
 
     assertEquals(await adapter.createCard(sampleCard, [sampleCard]), false, 'flush reports failure');
-    await adapter.updateCard(sampleCard.id, { english: 'Hi' }, [sampleCard]);
+    await adapter.updateCard(sampleCard.id, { back: 'Hi' }, [sampleCard]);
     assertEquals(adapter.pendingCount, 2);
     assertEquals(statuses[statuses.length - 1], 'offline');
     const persisted = JSON.parse(localStorage.getItem('account:auth0|alice:pendingOps'));
@@ -190,12 +190,12 @@ await test('first sign-in migrates the guest data, then the account data replace
     assertEquals(migrate.cards, [apiCard], 'guest cards uploaded in API shape');
     assertEquals(migrate.studySessions, [{ clientId: 'g-1', user: 'Maria', date: '2026-10-30', startedAt: null, seconds: 60, cards: 2 }], 'sessions keep who studied');
     assertEquals(migrate.people, ['Maria'], 'the browser\'s people (not Guest) are uploaded');
-    assertEquals(migrate.preferences, { studyDirection: 'en-bg', activeCategories: null, shuffleEnabled: false, cardLimit: 12, statsRangeDays: 7 });
+    assertEquals(migrate.preferences, { studyDirection: 'back-front', deck: null, activeCategories: null, shuffleEnabled: false, cardLimit: 12, statsRangeDays: 7 });
 
     assertEquals(app.account, { id: 'auth0|alice', name: 'alice@example.com' });
     assertEquals(app.users, ['Guest', 'Maria', 'Ivan'], 'the account\'s people, Guest first');
     assertEquals(app.currentUser, 'Guest');
-    assertEquals(app.cards, [{ id: 42, bulgarian: 'Не', english: 'No', category: '', createdAt: '2026-02-02T00:00:00.000Z', buried: true }]);
+    assertEquals(app.cards, [{ id: 42, front: 'Не', back: 'No', deckId: 'bulgarian', category: '', createdAt: '2026-02-02T00:00:00.000Z', buried: true }]);
     assertEquals(app.lastCardId, 42);
     assertEquals(app.studySessions, [{ id: 's-1', user: 'Maria', date: today, startedAt: null, seconds: 120, cards: 3 }]);
     assertEquals(app.totalTimeToday, 0, 'today\'s totals are for the person studying, Guest');
@@ -203,7 +203,7 @@ await test('first sign-in migrates the guest data, then the account data replace
     assertEquals(app.totalTimeToday, 120, 'and Maria has her own session\'s time');
     assertEquals(app.reviewedToday, 3);
     app.setCurrentUser('Guest');
-    assertEquals(app.direction, 'en-bg');
+    assertEquals(app.direction, 'back-front');
     assertEquals(app.activeCategories, ['Food']);
     assertEquals(app.shuffleEnabled, true);
     assertEquals(app.cardLimit, 5);
@@ -229,10 +229,10 @@ await test('first sign-in migrates the guest data, then the account data replace
     assert(added.id > 42, 'ids continue above the account\'s highest id');
     assertEquals(JSON.parse(localStorage.getItem('flashcards')), [sampleCard], 'guest deck still untouched');
 
-    app.setDirection('bg-en');
+    app.setDirection('front-back');
     await app.storage.flush();
     assertEquals(calls[calls.length - 1].path, '/preferences');
-    assertEquals(calls[calls.length - 1].body, { studyDirection: 'bg-en', activeCategories: ['Food'], shuffleEnabled: true, cardLimit: 5, statsRangeDays: 30 });
+    assertEquals(calls[calls.length - 1].body, { studyDirection: 'front-back', deck: 'bulgarian', activeCategories: ['Food'], shuffleEnabled: true, cardLimit: 5, statsRangeDays: 30 });
 });
 
 await test('an account that already migrated is not migrated again', async () => {
@@ -259,7 +259,7 @@ await test('when the API is unreachable the cached account copy is shown and a b
     } finally {
         console.error = originalError;
     }
-    assertEquals(app.cards.map(c => c.english), ['Cache']);
+    assertEquals(app.cards.map(c => c.back), ['Cache']);
     assertEquals(app.syncStatus.state, 'offline');
     assertEquals(mockDOM['sync-banner'].style.display, '');
     assertEquals(mockDOM['sync-status'].textContent, 'Offline: showing your last synced copy');

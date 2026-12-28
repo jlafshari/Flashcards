@@ -67,8 +67,8 @@ localStorage.clear();
 const app = new FlashcardApp();
 
 app.cards = [
-    { id: 1, bulgarian: 'Card 1', english: 'One', category: 'Test' },
-    { id: 2, bulgarian: 'Card 2', english: 'Two', category: 'Test' }
+    { id: 1, front: 'Card 1', back: 'One', category: 'Test' },
+    { id: 2, front: 'Card 2', back: 'Two', category: 'Test' }
 ];
 
 app.startSession();

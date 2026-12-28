@@ -28,7 +28,7 @@ function logEntry(user, dayOffset, seconds, cards) {
 }
 
 // Builds an app whose saved study history is `history`
-function appWithHistory(history, cards = [{ id: 1, bulgarian: 'а', english: 'a', category: '', buried: false }]) {
+function appWithHistory(history, cards = [{ id: 1, front: 'а', back: 'a', category: '', buried: false }]) {
     createApp(cards);
     localStorage.setItem('studySessions', JSON.stringify(history));
     return new FlashcardApp();
@@ -43,8 +43,8 @@ function studyFor(app, seconds, cards = 0) {
 }
 
 const twoCards = [
-    { id: 1, bulgarian: 'а', english: 'a', category: '', buried: false },
-    { id: 2, bulgarian: 'б', english: 'b', category: '', buried: false }
+    { id: 1, front: 'а', back: 'a', category: '', buried: false },
+    { id: 2, front: 'б', back: 'b', category: '', buried: false }
 ];
 
 // --- profiles ---

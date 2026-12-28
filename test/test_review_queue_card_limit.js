@@ -85,8 +85,8 @@ const mockDOM = {
     'cards-list': new MockElement('cards-list'),
     'no-cards-message': new MockElement('no-cards-message'),
     'card-container': new MockElement('card-container'),
-    'direction-bg-en': new MockElement('direction-bg-en'),
-    'direction-en-bg': new MockElement('direction-en-bg'),
+    'direction-front-back': new MockElement('direction-front-back'),
+    'direction-back-front': new MockElement('direction-back-front'),
     'category-filter': new MockElement('category-filter'),
     'category-checkboxes': new MockElement('category-checkboxes'),
     'bulgarian-input': new MockElement('bulgarian-input'),
@@ -202,7 +202,7 @@ test('Session with card limit: all limited cards should remain in session', () =
     // Verify session has 5 cards
     assert(app.sessionCards.length === 5, `Expected 5 session cards, got ${app.sessionCards.length}`);
     
-    console.log('  Session cards:', app.sessionCards.map(c => c.english).join(', '));
+    console.log('  Session cards:', app.sessionCards.map(c => c.back).join(', '));
     
     // Mark first card for review
     app.currentCardIndex = 0;
@@ -219,7 +219,7 @@ test('Session with card limit: all limited cards should remain in session', () =
     const filtered = app.getFilteredCards();
     assert(filtered.length === 5, `getFilteredCards should return 5 cards, got ${filtered.length}`);
     
-    console.log('  Filtered cards (reordered):', filtered.map(c => c.english).join(', '));
+    console.log('  Filtered cards (reordered):', filtered.map(c => c.back).join(', '));
     
     // Verify the first card was moved to the end
     assert(filtered[filtered.length - 1].id === firstCardId, 

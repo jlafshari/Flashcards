@@ -25,7 +25,7 @@ test('addCard saves the new card to storage unburied', () => {
     const app = createApp();
     app.addCard('Да', 'Yes', 'Basics');
     const [saved] = storedCards();
-    assertEquals([saved.bulgarian, saved.english, saved.category, saved.buried], ['Да', 'Yes', 'Basics', false]);
+    assertEquals([saved.front, saved.back, saved.category, saved.buried], ['Да', 'Yes', 'Basics', false]);
 });
 
 // --- deleteCard ---
@@ -69,15 +69,15 @@ test('editCard trims, updates, and saves', () => {
     const app = createApp();
     const a = app.addCard('а', 'a');
     app.editCard(a.id, ' ново ', ' new ', ' Cat ');
-    assertEquals([app.cards[0].bulgarian, app.cards[0].english, app.cards[0].category], ['ново', 'new', 'Cat']);
-    assertEquals(storedCards()[0].english, 'new');
+    assertEquals([app.cards[0].front, app.cards[0].back, app.cards[0].category], ['ново', 'new', 'Cat']);
+    assertEquals(storedCards()[0].back, 'new');
 });
 
 test('editCard with an unknown id changes nothing', () => {
     const app = createApp();
     app.addCard('а', 'a');
     app.editCard(-1, 'x', 'y');
-    assertEquals(app.cards[0].bulgarian, 'а');
+    assertEquals(app.cards[0].front, 'а');
 });
 
 test('startEditCard and cancelEdit toggle the editing state', () => {
@@ -103,7 +103,7 @@ test('saving the form while editing applies the edit and closes the editor', () 
         'the form is filled with the card');
     setFormInputs(' ново ', ' new ');
     app.saveCardForm();
-    assertEquals([app.cards[0].bulgarian, app.cards[0].english, app.cards[0].category], ['ново', 'new', 'Cat']);
+    assertEquals([app.cards[0].front, app.cards[0].back, app.cards[0].category], ['ново', 'new', 'Cat']);
     assertEquals(app.editingCardId, null);
     assertEquals(app.cards.length, 1, 'editing never adds a card');
 });
@@ -119,7 +119,7 @@ test('saving the form with an empty field shows the error and keeps the editor o
     assertEquals(app.cardFormError, 'Fill in both the Bulgarian and the English.');
     assertEquals(mockDOM['card-form-error'].hidden, false, 'the error shows on the form');
     assertEquals(app.editingCardId, a.id);
-    assertEquals(app.cards[0].bulgarian, 'а', 'card should be unchanged');
+    assertEquals(app.cards[0].front, 'а', 'card should be unchanged');
 });
 
 // --- buryCard / markBuried ---
@@ -139,9 +139,9 @@ test('buried cards are left out of category filtering and new sessions', () => {
     const a = app.addCard('а', 'a');
     app.addCard('б', 'b');
     app.buryCard(a.id);
-    assertEquals(app.getFilteredCardsByCategory().map(c => c.english), ['b']);
+    assertEquals(app.getFilteredCardsByCategory().map(c => c.back), ['b']);
     app.startSession();
-    assertEquals(app.sessionCards.map(c => c.english), ['b']);
+    assertEquals(app.sessionCards.map(c => c.back), ['b']);
 });
 
 test('starting a session with every card buried alerts and does not start', () => {
@@ -170,7 +170,7 @@ test('markBuried in a session buries the card, saves, and moves on', () => {
     app.markBuried();
     assertEquals(app.cards.find(c => c.id === a.id).buried, true);
     assertEquals(storedCards().find(c => c.id === a.id).buried, true);
-    assertEquals(app.sessionCards.map(c => c.english), ['b']);
+    assertEquals(app.sessionCards.map(c => c.back), ['b']);
     assertEquals(app.inSession, true);
     assert(app.sessionReviewedCards.has(a.id), 'buried card counts as reviewed');
 });

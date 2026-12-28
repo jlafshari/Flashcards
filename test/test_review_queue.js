@@ -165,7 +165,7 @@ test('Review queue is cleared when changing direction', () => {
     
     assert(app.reviewQueue.length > 0, 'Queue should have cards before changing direction');
     
-    app.setDirection('en-bg');
+    app.setDirection('back-front');
     assertEquals(app.reviewQueue.length, 0, 'Queue should be empty after changing direction');
 });
 

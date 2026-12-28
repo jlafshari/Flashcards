@@ -94,11 +94,11 @@ console.log('Test 1: Without shuffle, same first N cards selected each time');
 clearStorage();
 const app1a = new FlashcardApp();
 app1a.cards = [
-    { id: 1, bulgarian: 'а', english: 'a', category: '' },
-    { id: 2, bulgarian: 'б', english: 'b', category: '' },
-    { id: 3, bulgarian: 'в', english: 'c', category: '' },
-    { id: 4, bulgarian: 'г', english: 'd', category: '' },
-    { id: 5, bulgarian: 'д', english: 'e', category: '' }
+    { id: 1, front: 'а', back: 'a', category: '' },
+    { id: 2, front: 'б', back: 'b', category: '' },
+    { id: 3, front: 'в', back: 'c', category: '' },
+    { id: 4, front: 'г', back: 'd', category: '' },
+    { id: 5, front: 'д', back: 'e', category: '' }
 ];
 app1a.cardLimit = 2;
 app1a.shuffleEnabled = false;
@@ -125,16 +125,16 @@ console.log('\nTest 2: With shuffle enabled, cards are shuffled before limiting'
 clearStorage();
 const app2 = new FlashcardApp();
 app2.cards = [
-    { id: 1, bulgarian: 'а', english: 'a', category: '' },
-    { id: 2, bulgarian: 'б', english: 'b', category: '' },
-    { id: 3, bulgarian: 'в', english: 'c', category: '' },
-    { id: 4, bulgarian: 'г', english: 'd', category: '' },
-    { id: 5, bulgarian: 'д', english: 'e', category: '' },
-    { id: 6, bulgarian: 'е', english: 'f', category: '' },
-    { id: 7, bulgarian: 'ж', english: 'g', category: '' },
-    { id: 8, bulgarian: 'з', english: 'h', category: '' },
-    { id: 9, bulgarian: 'и', english: 'i', category: '' },
-    { id: 10, bulgarian: 'й', english: 'j', category: '' }
+    { id: 1, front: 'а', back: 'a', category: '' },
+    { id: 2, front: 'б', back: 'b', category: '' },
+    { id: 3, front: 'в', back: 'c', category: '' },
+    { id: 4, front: 'г', back: 'd', category: '' },
+    { id: 5, front: 'д', back: 'e', category: '' },
+    { id: 6, front: 'е', back: 'f', category: '' },
+    { id: 7, front: 'ж', back: 'g', category: '' },
+    { id: 8, front: 'з', back: 'h', category: '' },
+    { id: 9, front: 'и', back: 'i', category: '' },
+    { id: 10, front: 'й', back: 'j', category: '' }
 ];
 app2.cardLimit = 3;
 app2.shuffleEnabled = true;
@@ -162,11 +162,11 @@ console.log('\nTest 3: Card limit is still respected with shuffle');
 clearStorage();
 const app3 = new FlashcardApp();
 app3.cards = [
-    { id: 1, bulgarian: 'а', english: 'a', category: '' },
-    { id: 2, bulgarian: 'б', english: 'b', category: '' },
-    { id: 3, bulgarian: 'в', english: 'c', category: '' },
-    { id: 4, bulgarian: 'г', english: 'd', category: '' },
-    { id: 5, bulgarian: 'д', english: 'e', category: '' }
+    { id: 1, front: 'а', back: 'a', category: '' },
+    { id: 2, front: 'б', back: 'b', category: '' },
+    { id: 3, front: 'в', back: 'c', category: '' },
+    { id: 4, front: 'г', back: 'd', category: '' },
+    { id: 5, front: 'д', back: 'e', category: '' }
 ];
 app3.cardLimit = 2;
 app3.shuffleEnabled = true;
@@ -192,9 +192,9 @@ console.log('\nTest 4: Without card limit, shuffle applies to all cards');
 clearStorage();
 const app4 = new FlashcardApp();
 app4.cards = [
-    { id: 1, bulgarian: 'а', english: 'a', category: '' },
-    { id: 2, bulgarian: 'б', english: 'b', category: '' },
-    { id: 3, bulgarian: 'в', english: 'c', category: '' }
+    { id: 1, front: 'а', back: 'a', category: '' },
+    { id: 2, front: 'б', back: 'b', category: '' },
+    { id: 3, front: 'в', back: 'c', category: '' }
 ];
 app4.cardLimit = null;
 app4.shuffleEnabled = true;

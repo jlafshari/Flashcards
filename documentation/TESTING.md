@@ -43,9 +43,11 @@ Serve the app with `python3 -m http.server 8080` from the repository root and op
 browser console. This deletes the cards saved in that browser.
 
 ### First visit
-- [ ] 10 sample cards in 3 topics: Greetings, Questions, Basic Phrases
+- [ ] A new browser shows the welcome; Bulgarian or Spanish adds 10 starter cards in 3 topics
+- [ ] Math adds 100 facts per operation; a math deck has no direction toggle or speaker button
+- [ ] Switching, renaming and deleting decks works, and the ? reopens the welcome
 - [ ] No errors in the console
-- [ ] After deleting every card and reloading, the sample cards do not come back
+- [ ] After deleting every card and reloading, no cards come back and the welcome stays closed
 
 ### Study setup
 - [ ] Topics, direction, number of cards and shuffle are remembered after a reload
@@ -61,7 +63,7 @@ browser console. This deletes the cards saved in that browser.
 - [ ] The summary shows Got it, To practice and Time; "Practice the … I missed" starts those cards
 
 ### My cards
-- [ ] Saving without the Bulgarian, the English or a topic shows an error on the form
+- [ ] Saving without one side of the card or a topic shows an error on the form
 - [ ] Adding and editing a card works, and changes survive a reload
 - [ ] Text such as `<b>"Hi" & bye</b>` shows as typed
 - [ ] Search and topic chips filter the list
@@ -69,7 +71,7 @@ browser console. This deletes the cards saved in that browser.
 - [ ] "Bring back" returns a skipped card to study
 
 ### Backup & import
-- [ ] A downloaded backup has English, Bulgarian and Category columns
+- [ ] A downloaded backup starts with `Front,Back,Topic,Deck` and covers every deck
 - [ ] Adding `test/test_import_categories.csv` twice adds nothing the second time
 - [ ] "Replace all my cards…" asks before replacing
 

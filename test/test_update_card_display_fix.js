@@ -92,8 +92,8 @@ const mockDOM = {
     'cards-list': new MockElement('cards-list'),
     'no-cards-message': new MockElement('no-cards-message'),
     'card-container': new MockElement('card-container'),
-    'direction-bg-en': new MockElement('direction-bg-en'),
-    'direction-en-bg': new MockElement('direction-en-bg'),
+    'direction-front-back': new MockElement('direction-front-back'),
+    'direction-back-front': new MockElement('direction-back-front'),
     'category-filter': new MockElement('category-filter'),
     'category-checkboxes': new MockElement('category-checkboxes'),
     'bulgarian-input': new MockElement('bulgarian-input'),
@@ -201,9 +201,9 @@ test('App initializes correctly', () => {
 test('updateCardDisplay uses sessionCards when not in session', () => {
     // Add some cards
     localStorage.setItem('flashcards', JSON.stringify([
-        { id: 1, bulgarian: 'Card1', english: 'One', category: '' },
-        { id: 2, bulgarian: 'Card2', english: 'Two', category: '' },
-        { id: 3, bulgarian: 'Card3', english: 'Three', category: '' }
+        { id: 1, front: 'Card1', back: 'One', category: '' },
+        { id: 2, front: 'Card2', back: 'Two', category: '' },
+        { id: 3, front: 'Card3', back: 'Three', category: '' }
     ]));
     
     app = new FlashcardApp();
@@ -222,9 +222,9 @@ test('updateCardDisplay uses getFilteredCards when in session with review queue'
     // Setup: Start a session with 3 cards
     app.inSession = true;
     app.sessionCards = [
-        { id: 1, bulgarian: 'Card1', english: 'One', category: '' },
-        { id: 2, bulgarian: 'Card2', english: 'Two', category: '' },
-        { id: 3, bulgarian: 'Card3', english: 'Three', category: '' }
+        { id: 1, front: 'Card1', back: 'One', category: '' },
+        { id: 2, front: 'Card2', back: 'Two', category: '' },
+        { id: 3, front: 'Card3', back: 'Three', category: '' }
     ];
     app.sessionTotalCards = app.sessionCards.length;
     app.currentCardIndex = 0;
@@ -257,10 +257,10 @@ test('updateCardDisplay handles multiple queued cards in order', () => {
     // Setup: Start fresh with 4 cards
     app.inSession = true;
     app.sessionCards = [
-        { id: 1, bulgarian: 'Card1', english: 'One', category: '' },
-        { id: 2, bulgarian: 'Card2', english: 'Two', category: '' },
-        { id: 3, bulgarian: 'Card3', english: 'Three', category: '' },
-        { id: 4, bulgarian: 'Card4', english: 'Four', category: '' }
+        { id: 1, front: 'Card1', back: 'One', category: '' },
+        { id: 2, front: 'Card2', back: 'Two', category: '' },
+        { id: 3, front: 'Card3', back: 'Three', category: '' },
+        { id: 4, front: 'Card4', back: 'Four', category: '' }
     ];
     app.sessionTotalCards = app.sessionCards.length;
     app.currentCardIndex = 0;

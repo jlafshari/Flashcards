@@ -145,13 +145,13 @@ console.log('Test 6: Direction changes blocked during session');
 localStorage.clear(); localStorage.setItem('flashcards', '[]'); // clean state, empty deck (not the sample cards)
 const app6 = new FlashcardApp();
 app6.addCard('Здравей', 'Hello', 'Greetings');
-app6.direction = 'bg-en';
+app6.direction = 'front-back';
 app6.startSession();
-app6.setDirection('en-bg'); // Try to change during session
-assert(app6.direction === 'bg-en', 'Direction should not change during session');
+app6.setDirection('back-front'); // Try to change during session
+assert(app6.direction === 'front-back', 'Direction should not change during session');
 app6.endSession();
-app6.setDirection('en-bg'); // Should work now
-assert(app6.direction === 'en-bg', 'Direction should change after session ends');
+app6.setDirection('back-front'); // Should work now
+assert(app6.direction === 'back-front', 'Direction should change after session ends');
 console.log('✅ PASSED\n');
 
 // Test 8: Direction can change before session
@@ -159,9 +159,9 @@ console.log('Test 7: Direction can change before session');
 localStorage.clear(); localStorage.setItem('flashcards', '[]'); // clean state, empty deck (not the sample cards)
 const app7 = new FlashcardApp();
 app7.addCard('Здравей', 'Hello', 'Greetings');
-app7.direction = 'bg-en';
-app7.setDirection('en-bg'); // Should work before session
-assert(app7.direction === 'en-bg', 'Direction should change before session');
+app7.direction = 'front-back';
+app7.setDirection('back-front'); // Should work before session
+assert(app7.direction === 'back-front', 'Direction should change before session');
 console.log('✅ PASSED\n');
 
 // Test 9: State values are correct throughout lifecycle

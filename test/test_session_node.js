@@ -102,13 +102,13 @@ console.log('Test 5: Direction change blocked in session...');
 localStorage.clear();
 const app5 = new FlashcardApp();
 app5.addCard('Здравей', 'Hello', 'Greetings');
-app5.direction = 'bg-en';
+app5.direction = 'front-back';
 app5.startSession();
-app5.setDirection('en-bg');
-console.assert(app5.direction === 'bg-en', 'Direction should not change');
+app5.setDirection('back-front');
+console.assert(app5.direction === 'front-back', 'Direction should not change');
 app5.endSession();
-app5.setDirection('en-bg');
-console.assert(app5.direction === 'en-bg', 'Direction should change when not in session');
+app5.setDirection('back-front');
+console.assert(app5.direction === 'back-front', 'Direction should change when not in session');
 console.log('✓ Test 5 passed\n');
 
 // Test 6: Category filtering before session

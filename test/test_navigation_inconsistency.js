@@ -80,8 +80,8 @@ const mockDOM = {
     'cards-list': new MockElement('cards-list'),
     'no-cards-message': new MockElement('no-cards-message'),
     'card-container': new MockElement('card-container'),
-    'direction-bg-en': new MockElement('direction-bg-en'),
-    'direction-en-bg': new MockElement('direction-en-bg'),
+    'direction-front-back': new MockElement('direction-front-back'),
+    'direction-back-front': new MockElement('direction-back-front'),
     'category-filter': new MockElement('category-filter'),
     'category-checkboxes': new MockElement('category-checkboxes'),
     'bulgarian-input': new MockElement('bulgarian-input'),
@@ -184,7 +184,7 @@ test('nextCard() should use getFilteredCards() during session for consistent nav
     
     const firstCardId = app.sessionCards[0].id;
     console.log(`  First card ID: ${firstCardId}`);
-    console.log(`  Session cards: ${app.sessionCards.map(c => c.english).join(', ')}`);
+    console.log(`  Session cards: ${app.sessionCards.map(c => c.back).join(', ')}`);
     
     // Mark first card for review
     app.markForReview();
@@ -194,14 +194,14 @@ test('nextCard() should use getFilteredCards() during session for consistent nav
     
     // Check what getFilteredCards returns (should have first card at the end)
     const filteredCards = app.getFilteredCards();
-    console.log(`  Filtered cards (reordered): ${filteredCards.map(c => c.english).join(', ')}`);
+    console.log(`  Filtered cards (reordered): ${filteredCards.map(c => c.back).join(', ')}`);
     
     // The first card should now be at the end of filtered cards
     assert(filteredCards[filteredCards.length - 1].id === firstCardId,
         'First card should be at end of filtered cards');
     
     // But sessionCards should still have original order
-    console.log(`  Session cards (original): ${app.sessionCards.map(c => c.english).join(', ')}`);
+    console.log(`  Session cards (original): ${app.sessionCards.map(c => c.back).join(', ')}`);
     
     // The inconsistency: nextCard uses sessionCards, updateCardDisplay uses getFilteredCards
     // This means navigation bounds check uses one order, but display uses another
@@ -223,7 +223,7 @@ test('Demonstrate the navigation bug: trying to go beyond bounds', () => {
     app.startSession();
     
     console.log(`  Initial setup - 3 cards`);
-    console.log(`  Session cards: ${app.sessionCards.map(c => c.english).join(', ')}`);
+    console.log(`  Session cards: ${app.sessionCards.map(c => c.back).join(', ')}`);
     
     // Move to index 1
     app.currentCardIndex = 0;
@@ -236,7 +236,7 @@ test('Demonstrate the navigation bug: trying to go beyond bounds', () => {
     console.log(`  Review queue: ${app.reviewQueue}`);
     
     const filtered = app.getFilteredCards();
-    console.log(`  Filtered cards (reordered): ${filtered.map(c => c.english).join(', ')}`);
+    console.log(`  Filtered cards (reordered): ${filtered.map(c => c.back).join(', ')}`);
     
     // The problem: nextCard() checks `currentCardIndex < sessionCards.length - 1`
     // But the actual cards shown are from getFilteredCards() which is reordered

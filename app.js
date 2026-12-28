@@ -16,6 +16,91 @@ const RETRY_BASE_MS = 5000;
 const RETRY_MAX_MS = 60000;
 const TOAST_MS = 5000;                  // How long a message such as "Card deleted · Undo" stays up
 
+// Cards saved before decks existed belong to this deck
+const DEFAULT_DECK_ID = 'bulgarian';
+
+function defaultDeck() {
+    return {
+        id: DEFAULT_DECK_ID, name: 'Bulgarian', type: 'language',
+        front: { name: 'Bulgarian', code: 'bg-BG' }, back: { name: 'English', code: 'en-US' },
+        createdAt: '2026-01-01T00:00:00.000Z'
+    };
+}
+
+// Languages offered by name. A typed name that matches one still gets its speech voice.
+const LANGUAGES = [
+    ['Amharic', 'አማርኛ', 'am-ET'], ['Arabic', 'العربية', 'ar-SA'], ['Armenian', 'Հայերեն', 'hy-AM'],
+    ['Bulgarian', 'Български', 'bg-BG'], ['Chinese (Mandarin)', '中文', 'zh-CN'], ['English', 'English', 'en-US'],
+    ['French', 'Français', 'fr-FR'], ['German', 'Deutsch', 'de-DE'], ['Greek', 'Ελληνικά', 'el-GR'],
+    ['Haitian Creole', 'Kreyòl ayisyen', 'ht-HT'], ['Hebrew', 'עברית', 'he-IL'], ['Hindi', 'हिन्दी', 'hi-IN'],
+    ['Italian', 'Italiano', 'it-IT'], ['Japanese', '日本語', 'ja-JP'], ['Korean', '한국어', 'ko-KR'],
+    ['Polish', 'Polski', 'pl-PL'], ['Portuguese', 'Português', 'pt-BR'], ['Romanian', 'Română', 'ro-RO'],
+    ['Russian', 'Русский', 'ru-RU'], ['Serbian', 'Српски', 'sr-RS'], ['Spanish', 'Español', 'es-ES'],
+    ['Thai', 'ไทย', 'th-TH'], ['Ukrainian', 'Українська', 'uk-UA'], ['Vietnamese', 'Tiếng Việt', 'vi-VN']
+];
+
+function languageSide(name) {
+    const known = LANGUAGES.find(language => language[0].toLowerCase() === name.toLowerCase());
+    return known ? { name: known[0], code: known[2] } : { name, code: '' };
+}
+
+// Ready-made cards for a new language deck with English on the other side: [front, English, topic]
+const STARTER_TOPICS = ['Greetings', 'Greetings', 'Greetings', 'Questions', 'Questions', 'Questions',
+    'Basic Phrases', 'Basic Phrases', 'Basic Phrases', 'Basic Phrases'];
+const STARTER_ENGLISH = ['Hello', 'Goodbye', 'Good morning', 'How are you?', 'What is your name?', 'Where is...?',
+    'Thank you', 'Please', 'Yes', 'No'];
+const STARTER_WORDS = {
+    Bulgarian: ['Здравей', 'Довиждане', 'Добро утро', 'Как си?', 'Как се казваш?', 'Къде е...?', 'Благодаря', 'Моля', 'Да', 'Не'],
+    Spanish: ['Hola', 'Adiós', 'Buenos días', '¿Cómo estás?', '¿Cómo te llamas?', '¿Dónde está...?', 'Gracias', 'Por favor', 'Sí', 'No']
+};
+
+function starterCards(language) {
+    const words = STARTER_WORDS[language] || [];
+    return words.map((word, i) => ({ front: word, back: STARTER_ENGLISH[i], category: STARTER_TOPICS[i] }));
+}
+
+// Facts with numbers up to 10, one topic per number so a child can start small
+const MATH_OPERATIONS = {
+    addition: (n, m) => ({ front: `${n} + ${m}`, back: `${n + m}`, category: `Adding ${n}` }),
+    subtraction: (n, m) => ({ front: `${n + m} − ${n}`, back: `${m}`, category: `Taking away ${n}` }),
+    multiplication: (n, m) => ({ front: `${n} × ${m}`, back: `${n * m}`, category: `${n} times table` }),
+    division: (n, m) => ({ front: `${n * m} ÷ ${n}`, back: `${m}`, category: `Dividing by ${n}` })
+};
+
+function mathCards(operation) {
+    const cards = [];
+    for (let n = 1; n <= 10; n++) {
+        for (let m = 1; m <= 10; m++) cards.push(MATH_OPERATIONS[operation](n, m));
+    }
+    return cards;
+}
+
+const CSV_HEADER = ['Front', 'Back', 'Topic', 'Deck'];
+const WELCOME_SEEN_KEY = 'welcomeSeen'; // Belongs to the browser, not to an account
+
+// The two sides of a card used to be called bulgarian and english
+function normalizeCard(card) {
+    const { bulgarian, english, ...rest } = card;
+    return { ...rest, front: card.front ?? bulgarian ?? '', back: card.back ?? english ?? '', deckId: card.deckId || DEFAULT_DECK_ID };
+}
+
+// Sends both sets of side names, so a change is accepted whichever version of the API is running
+function withOldNames(fields) {
+    const sent = { ...fields };
+    const front = fields.front ?? fields.bulgarian;
+    const back = fields.back ?? fields.english;
+    if (front !== undefined) sent.front = sent.bulgarian = front;
+    if (back !== undefined) sent.back = sent.english = back;
+    return sent;
+}
+
+// The study direction was saved as bg-en / en-bg before decks existed
+function normalizeDirection(direction) {
+    if (direction === 'bg-en' || direction === 'front-back') return 'front-back';
+    if (direction === 'en-bg' || direction === 'back-front') return 'back-front';
+    return null;
+}
+
 // Everything the app persists goes through one of these. The local adapter is today's
 // behaviour: whole arrays rewritten into browser storage. An optional key prefix keeps a
 // signed-in account's cached copy apart from the signed-out ("Guest") data.
@@ -52,12 +137,19 @@ class LocalStorageAdapter {
         this.setItem('studySessions', JSON.stringify(sessions));
     }
 
+    saveDecks(decks) {
+        this.setItem('decks', JSON.stringify(decks));
+    }
+
     // Card and session changes: `card`/`session` is what changed, the array is the full
     // current state, which is all the local copy needs
     createCard(card, cards) { this.saveCards(cards); return Promise.resolve(true); }
     updateCard(id, fields, cards) { this.saveCards(cards); return Promise.resolve(true); }
     deleteCard(id, cards) { this.saveCards(cards); return Promise.resolve(true); }
-    replaceCards(cards) { this.saveCards(cards); return Promise.resolve(true); }
+    // `deckId` names the one deck whose cards were replaced; null means every deck's
+    replaceCards(cards, deckId = null) { this.saveCards(cards); return Promise.resolve(true); }
+    saveDeck(deck, decks) { this.saveDecks(decks); return Promise.resolve(true); }
+    deleteDeck(id, decks, cards) { this.saveDecks(decks); this.saveCards(cards); return Promise.resolve(true); }
     addCards(newCards, cards) { this.saveCards(cards); return Promise.resolve(true); }
     appendSession(session, sessions) { this.saveSessions(sessions); return Promise.resolve(true); }
 
@@ -123,8 +215,8 @@ class ApiClient {
 function toApiCard(card) {
     return {
         clientId: card.id,
-        bulgarian: card.bulgarian,
-        english: card.english,
+        ...withOldNames({ front: card.front ?? card.bulgarian, back: card.back ?? card.english }),
+        deckId: card.deckId || DEFAULT_DECK_ID,
         category: card.category || '',
         createdAt: card.createdAt,
         buried: card.buried === true
@@ -134,8 +226,9 @@ function toApiCard(card) {
 function fromApiCard(card) {
     return {
         id: card.clientId,
-        bulgarian: card.bulgarian,
-        english: card.english,
+        front: card.front ?? card.bulgarian,
+        back: card.back ?? card.english,
+        deckId: card.deckId || DEFAULT_DECK_ID,
         category: card.category || '',
         createdAt: card.createdAt,
         buried: card.buried === true
@@ -189,10 +282,26 @@ class ApiStorageAdapter extends LocalStorageAdapter {
     loadQueue() {
         try {
             const parsed = JSON.parse(this.getItem(PENDING_OPS_KEY) || '[]');
-            return Array.isArray(parsed) ? parsed : [];
+            return Array.isArray(parsed) ? parsed.map(op => this.upgradeOp(op)) : [];
         } catch (e) {
             return [];
         }
+    }
+
+    // Changes queued before decks existed are converted to the new names
+    upgradeOp(op) {
+        if (!op || !op.body) return op;
+        const card = body => ({ ...withOldNames(body), deckId: body.deckId || DEFAULT_DECK_ID });
+        if (op.kind === 'card') {
+            return { ...op, body: op.method === 'POST' ? card(op.body) : withOldNames(op.body) };
+        }
+        if (op.kind === 'cards' && Array.isArray(op.body.cards)) {
+            return { ...op, body: { ...op.body, cards: op.body.cards.map(card) } };
+        }
+        if (op.kind === 'preferences' && normalizeDirection(op.body.studyDirection)) {
+            return { ...op, body: { ...op.body, studyDirection: normalizeDirection(op.body.studyDirection) } };
+        }
+        return op;
     }
 
     saveQueue() {
@@ -226,7 +335,7 @@ class ApiStorageAdapter extends LocalStorageAdapter {
 
     updateCard(id, fields, cards) {
         super.saveCards(cards);
-        return this.enqueue({ kind: 'card', method: 'PATCH', path: `/cards/${id}`, body: fields });
+        return this.enqueue({ kind: 'card', method: 'PATCH', path: `/cards/${id}`, body: withOldNames(fields) });
     }
 
     deleteCard(id, cards) {
@@ -234,9 +343,24 @@ class ApiStorageAdapter extends LocalStorageAdapter {
         return this.enqueue({ kind: 'card', method: 'DELETE', path: `/cards/${id}` });
     }
 
-    replaceCards(cards) {
+    replaceCards(cards, deckId = null) {
         super.saveCards(cards);
-        return this.enqueue({ kind: 'cards', method: 'POST', path: '/cards/bulk', body: { cards: cards.map(toApiCard), replace: true } });
+        const sent = deckId === null ? cards : cards.filter(card => card.deckId === deckId);
+        const scope = deckId === null ? { allDecks: true } : { deckId };
+        return this.enqueue({ kind: 'cards', method: 'POST', path: '/cards/bulk', body: { cards: sent.map(toApiCard), replace: true, ...scope } });
+    }
+
+    saveDeck(deck, decks) {
+        super.saveDecks(decks);
+        const { id, ...body } = deck;
+        return this.enqueue({ kind: 'deck', method: 'PUT', path: `/decks/${id}`, body });
+    }
+
+    // The API deletes the deck's cards along with it
+    deleteDeck(id, decks, cards) {
+        super.saveDecks(decks);
+        super.saveCards(cards);
+        return this.enqueue({ kind: 'deck', method: 'DELETE', path: `/decks/${id}` });
     }
 
     addCards(newCards, cards) {
@@ -406,7 +530,12 @@ class FlashcardApp {
         this.currentCardIndex = 0;
         this.reviewedToday = 0;
         this.isFlipped = false;
-        this.direction = 'bg-en'; // 'bg-en' or 'en-bg'
+        this.direction = 'front-back'; // Which side shows first: 'front-back' or 'back-front'
+        this.decks = [];    // { id, name, type: 'language'|'math', front: {name, code}, back: {name, code}, createdAt }
+        this.deckId = null; // The open deck
+        this.deckSheet = null; // The deck picker panel: { view: 'list' | 'manage' | 'delete', deckId }
+        this.welcome = null;   // The welcome screen's choices while it is open
+        this.symbolField = 'bulgarian-input'; // Where the math symbol buttons type
         this.activeCategories = []; // Empty means show all categories
         this.reviewQueue = []; // Cards marked for review again
         this.lastCardId = 0; // Counter to ensure unique IDs even in rapid succession
@@ -461,13 +590,15 @@ class FlashcardApp {
         this.syncStatus = { state: 'local', pending: 0 };
 
         this.init();
-        this.connectAccount();
+        // With accounts, whether this is a first run is only known once sign-in has been checked
+        if (!this.connectAccount()) this.maybeShowWelcome();
     }
 
     init() {
         this.loadUsers();
         this.loadStudySessions();
         this.loadFromStorage();
+        this.loadDecks();
         this.migrateLegacyTodayTime();
         this.loadCategoryPreference();
         this.loadSessionPreferences();
@@ -480,7 +611,8 @@ class FlashcardApp {
     loadFromStorage() {
         const stored = this.storage.getItem('flashcards');
         if (stored) {
-            this.cards = this.parseStoredCards(stored);
+            this.cards = this.parseStoredCards(stored).map(normalizeCard);
+            this.storage.saveCards(this.cards);
             // Ensure existing cards have buried property
             this.cards.forEach(card => {
                 if (card.buried === undefined) {
@@ -489,13 +621,11 @@ class FlashcardApp {
             });
             // Keep newly generated ids above every saved id (imports can leave ids ahead of the clock)
             this.lastCardId = this.cards.reduce((max, card) => Math.max(max, Number(card.id) || 0), 0);
-        } else if (this.storage.isRemote) {
-            // Nothing cached for this account yet; the deck arrives from the API
+        } else {
+            // Nothing saved: a new browser, where the welcome offers starter cards, or an account
+            // whose deck has not arrived from the API yet
             this.cards = [];
             this.lastCardId = 0;
-        } else {
-            // First-time usage - initialize with sample cards
-            this.initializeSampleCards();
         }
         
         const reviewDate = this.storage.getItem('reviewDate');
@@ -513,10 +643,472 @@ class FlashcardApp {
         }
         
         // Load direction preference
-        const savedDirection = this.storage.getItem('studyDirection');
+        const savedDirection = normalizeDirection(this.storage.getItem('studyDirection'));
         if (savedDirection) {
             this.direction = savedDirection;
+            this.storage.setItem('studyDirection', savedDirection);
         }
+    }
+
+    // Decks
+    loadDecks() {
+        const stored = this.storage.getItem('decks');
+        let decks = null;
+        try {
+            const parsed = JSON.parse(stored);
+            if (Array.isArray(parsed)) decks = parsed.filter(deck => deck && deck.id && deck.front && deck.back);
+        } catch (e) {
+            // Unreadable list: rebuilt from the cards below
+        }
+        // Someone who used the app before decks existed keeps their cards in a Bulgarian deck
+        if (!decks) decks = this.storage.getItem('flashcards') ? [defaultDeck()] : [];
+        this.decks = decks;
+        this.ensureDecksForCards();
+        this.selectDeck(this.storage.getItem('currentDeck'));
+        if (decks.length) this.storage.saveDecks(decks);
+    }
+
+    // No card is ever left without a deck to show it in
+    ensureDecksForCards() {
+        const known = new Set(this.decks.map(deck => deck.id));
+        this.cards.forEach(card => {
+            if (known.has(card.deckId)) return;
+            known.add(card.deckId);
+            this.decks.push(card.deckId === DEFAULT_DECK_ID ? defaultDeck() : {
+                ...defaultDeck(), id: card.deckId, name: 'Recovered cards',
+                front: { name: 'Front', code: '' }, back: { name: 'Back', code: '' }
+            });
+        });
+    }
+
+    // Points at `id` if there is such a deck, and at the first deck otherwise
+    selectDeck(id) {
+        const deck = this.decks.find(d => d.id === id) || this.decks[0];
+        this.deckId = deck ? deck.id : null;
+    }
+
+    currentDeck() {
+        return this.decks.find(deck => deck.id === this.deckId) || null;
+    }
+
+    // A deck name that no other deck has: "Math", then "Math 2"
+    freeDeckName(name) {
+        const taken = new Set(this.decks.map(deck => deck.name.toLowerCase()));
+        let candidate = name;
+        for (let n = 2; taken.has(candidate.toLowerCase()); n++) candidate = `${name} ${n}`;
+        return candidate;
+    }
+
+    // Adds a deck with its starting cards, if any. Does not open it.
+    addDeck({ type, name, front, back }, cards = []) {
+        const deck = {
+            id: `d${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            name: this.freeDeckName(name), type, front, back,
+            createdAt: new Date().toISOString()
+        };
+        this.decks.push(deck);
+        this.storage.saveDeck(deck, this.decks);
+        if (cards.length > 0) {
+            const added = cards.map(card => ({
+                id: this.nextCardId(), deckId: deck.id, front: card.front, back: card.back,
+                category: card.category || '', createdAt: deck.createdAt, buried: false
+            }));
+            this.cards.push(...added);
+            this.storage.addCards(added, this.cards);
+        }
+        return deck;
+    }
+
+    // Opens a deck. A session and the topic choice belong to the deck that was open.
+    setDeck(id) {
+        if (!this.decks.some(deck => deck.id === id)) return;
+        if (this.inSession) this.endSession();
+        this.summary = null;
+        this.deckId = id;
+        this.showDeckFresh();
+    }
+
+    showDeckFresh() {
+        this.storage.setItem('currentDeck', this.deckId || '');
+        this.activeCategories = [];
+        this.categoriesExpanded = false;
+        this.storage.setItem('activeCategories', '[]');
+        this.cardsTopic = null;
+        this.cardSearch = '';
+        this.setInputValue('card-search', '');
+        this.formTopic = '';
+        this.resetCardForm();
+        this.reviewQueue = [];
+        this.currentCardIndex = 0;
+        this.syncPreferences();
+        this.updateUI();
+    }
+
+    renameDeck(id, name) {
+        const deck = this.decks.find(d => d.id === id);
+        const trimmed = (name || '').trim();
+        if (!deck) return { error: 'That deck is gone.' };
+        if (!trimmed) return { error: 'Type a name for the deck.' };
+        if (this.decks.some(d => d.id !== id && d.name.toLowerCase() === trimmed.toLowerCase())) {
+            return { error: `There is already a deck called ${trimmed}.` };
+        }
+        deck.name = trimmed;
+        this.storage.saveDeck(deck, this.decks);
+        this.updateUI();
+        return { name: trimmed };
+    }
+
+    // The deck goes with all its cards; study time already recorded stays
+    deleteDeck(id) {
+        if (!this.decks.some(deck => deck.id === id)) return false;
+        this.finishToast();
+        this.commitPendingDelete();
+        const wasOpen = id === this.deckId;
+        if (wasOpen && this.inSession) this.endSession();
+        if (wasOpen) this.summary = null;
+        this.cards = this.cards.filter(card => card.deckId !== id);
+        this.decks = this.decks.filter(deck => deck.id !== id);
+        this.storage.deleteDeck(id, this.decks, this.cards);
+        if (wasOpen) {
+            this.selectDeck(null);
+            this.showDeckFresh();
+        } else {
+            this.updateUI();
+        }
+        return true;
+    }
+
+    isMathDeck() {
+        const deck = this.currentDeck();
+        return !!deck && deck.type === 'math';
+    }
+
+    // Math always shows the question first
+    studyDirection() {
+        return this.isMathDeck() ? 'front-back' : this.direction;
+    }
+
+    // What the two sides of the open deck are called, and the speech code of each
+    deckSides() {
+        const deck = this.currentDeck() || defaultDeck();
+        return { front: deck.front, back: deck.back };
+    }
+
+    deckInfo(deck) {
+        const count = this.deckCards(deck.id).length;
+        const what = deck.type === 'math' ? 'Questions and answers' : `${deck.front.name} and ${deck.back.name}`;
+        return `${what} · ${count} card${count === 1 ? '' : 's'}`;
+    }
+
+    deckIcon(deck) {
+        const paths = deck.type === 'math'
+            ? '<path d="M4 7h6M7 4v6M14.5 4.5l5 5M19.5 4.5l-5 5M4 17h6M14 17h6M17 14v.1M17 20v.1"></path>'
+            : '<circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"></path>';
+        return `<span class="deck-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg></span>`;
+    }
+
+    // The picker at the top of Study and My cards
+    renderDeckButtons() {
+        const deck = this.currentDeck();
+        ['study-deck-btn', 'cards-deck-btn'].forEach(id => {
+            const button = document.getElementById(id);
+            if (!button) return;
+            button.hidden = !deck;
+            button.innerHTML = deck
+                ? `${this.deckIcon(deck)}<span class="deck-text"><span class="deck-name" dir="auto">${this.escapeText(deck.name)}</span><span class="deck-info">${this.escapeText(this.deckInfo(deck))}</span></span><svg class="deck-chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>`
+                : '';
+            if (deck && button.setAttribute) button.setAttribute('aria-label', `Change deck. ${deck.name} is open.`);
+        });
+    }
+
+    openDeckSheet(view = 'list', deckId = null) {
+        this.deckSheet = { view, deckId };
+        this.renderDeckSheet();
+        const first = document.querySelector('#deck-sheet .sheet-body input, #deck-sheet .sheet-body button');
+        if (first && typeof first.focus === 'function') first.focus();
+    }
+
+    closeDeckSheet() {
+        if (!this.deckSheet) return;
+        this.deckSheet = null;
+        this.renderDeckSheet();
+    }
+
+    renderDeckSheet() {
+        const sheet = document.getElementById('deck-sheet');
+        const body = document.getElementById('deck-sheet-body');
+        const title = document.getElementById('deck-sheet-title');
+        if (!sheet || !body || !title) return;
+        const state = this.deckSheet;
+        const deck = state && this.decks.find(d => d.id === state.deckId);
+        if (!state || (state.view !== 'list' && !deck)) {
+            this.deckSheet = null;
+            sheet.hidden = true;
+            body.innerHTML = '';
+            return;
+        }
+        sheet.hidden = false;
+
+        if (state.view === 'list') {
+            title.textContent = 'Your decks';
+            body.innerHTML = this.decks.map(d => {
+                const open = d.id === this.deckId;
+                return `<div class="deck-row"><button type="button" class="deck-option${open ? ' selected' : ''}" aria-pressed="${open}" data-deck-action="pick" data-deck="${this.escapeText(d.id)}">${this.deckIcon(d)}<span class="deck-text"><span class="deck-name" dir="auto">${this.escapeText(d.name)}</span><span class="deck-info">${this.escapeText(this.deckInfo(d))}</span></span></button><button type="button" class="icon-btn" data-deck-action="manage" data-deck="${this.escapeText(d.id)}" aria-label="Rename or delete ${this.escapeText(d.name)}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle></svg></button></div>`;
+            }).join('') + '<button type="button" class="btn btn-primary" data-deck-action="add">Add a deck</button>';
+        } else if (state.view === 'manage') {
+            title.textContent = deck.name;
+            body.innerHTML = `<label class="field">Deck name<input type="text" id="deck-name-input" class="deck-name-input" maxlength="100" value="${this.escapeText(deck.name)}" dir="auto"></label>
+                <p id="deck-name-error" class="form-error" role="alert" hidden></p>
+                <button type="button" class="btn btn-primary" data-deck-action="rename">Save name</button>
+                <button type="button" class="sheet-option danger outlined" data-deck-action="ask-delete">Delete deck…</button>`;
+        } else {
+            const count = this.deckCards(deck.id).length;
+            title.textContent = 'Delete this deck?';
+            body.innerHTML = `<p class="sheet-text">This deletes ${this.escapeText(deck.name)} and all ${count} of its card${count === 1 ? '' : 's'}. Your study time stays in Progress.</p>
+                <div class="sheet-buttons">
+                    <button type="button" class="btn btn-outline" data-deck-action="list">Cancel</button>
+                    <button type="button" class="btn btn-danger-solid" data-deck-action="delete">Delete deck</button>
+                </div>`;
+        }
+    }
+
+    handleDeckAction(action, id) {
+        const state = this.deckSheet || {};
+        switch (action) {
+            case 'close': this.closeDeckSheet(); break;
+            case 'list': this.openDeckSheet('list'); break;
+            case 'pick': this.closeDeckSheet(); if (id !== this.deckId) this.setDeck(id); break;
+            case 'manage': this.openDeckSheet('manage', id); break;
+            case 'add': this.closeDeckSheet(); this.openWelcome(true); break;
+            case 'ask-delete': this.openDeckSheet('delete', state.deckId); break;
+            case 'delete': this.deleteDeck(state.deckId); this.openDeckSheet('list'); break;
+            case 'rename': {
+                const input = document.getElementById('deck-name-input');
+                const result = this.renameDeck(state.deckId, input ? input.value : '');
+                if (!result.error) {
+                    this.openDeckSheet('list');
+                    break;
+                }
+                const error = document.getElementById('deck-name-error');
+                if (error) {
+                    error.textContent = result.error;
+                    error.hidden = false;
+                }
+                break;
+            }
+        }
+    }
+
+    // Welcome: what the app is for, then a language or math deck with starter cards.
+    // It opens by itself only in a browser that has no cards and has not seen it.
+    maybeShowWelcome() {
+        if (this.cards.length > 0 || new LocalStorageAdapter().getItem(WELCOME_SEEN_KEY)) return false;
+        this.openWelcome(false);
+        return true;
+    }
+
+    openWelcome(reopened) {
+        this.closeDeckSheet();
+        this.closeSheet();
+        this.welcome = {
+            reopened, step: 'start', language: 'Bulgarian', other: '', back: 'English',
+            starter: true, operations: new Set(['multiplication']), kind: null, deck: null, count: 0, error: ''
+        };
+        this.setInputValue('welcome-other', '');
+        this.setInputValue('welcome-back-language', 'English');
+        this.renderWelcome();
+        this.focusElement('welcome-title');
+    }
+
+    closeWelcome() {
+        if (!this.welcome) return;
+        this.welcome = null;
+        new LocalStorageAdapter().setItem(WELCOME_SEEN_KEY, 'true');
+        this.renderWelcome();
+    }
+
+    // What "Create" would make from the current choices
+    welcomeChoice() {
+        const w = this.welcome;
+        if (w.step === 'math') {
+            const operations = Object.keys(MATH_OPERATIONS).filter(name => w.operations.has(name));
+            const cards = operations.reduce((all, name) => all.concat(mathCards(name)), []);
+            return {
+                deck: { type: 'math', name: 'Math', front: { name: 'Question', code: '' }, back: { name: 'Answer', code: '' } },
+                cards
+            };
+        }
+        const typed = w.other.trim();
+        const front = languageSide(typed || w.language);
+        const back = languageSide(w.back);
+        const hasStarter = back.name === 'English' && Boolean(STARTER_WORDS[front.name]);
+        return {
+            deck: { type: 'language', name: front.name, front, back },
+            cards: hasStarter && w.starter ? starterCards(front.name) : [],
+            hasStarter,
+            error: front.name.toLowerCase() === back.name.toLowerCase() ? 'Pick two different languages.' : ''
+        };
+    }
+
+    createWelcomeDeck() {
+        const choice = this.welcomeChoice();
+        if (choice.error) {
+            this.welcome.error = choice.error;
+            this.renderWelcome();
+            return null;
+        }
+        const deck = this.addDeck(choice.deck, choice.cards);
+        this.setDeck(deck.id);
+        this.welcome.step = 'ready';
+        this.welcome.deck = deck;
+        this.welcome.count = choice.cards.length;
+        new LocalStorageAdapter().setItem(WELCOME_SEEN_KEY, 'true');
+        this.renderWelcome();
+        this.focusElement('welcome-ready-title');
+        return deck;
+    }
+
+    renderWelcome() {
+        const overlay = document.getElementById('welcome');
+        if (!overlay) return;
+        const w = this.welcome;
+        overlay.hidden = !w;
+        // Nothing behind the welcome can be reached while it is open
+        document.querySelectorAll('.app-header, .container').forEach(element => {
+            if (element.toggleAttribute) element.toggleAttribute('inert', !!w);
+        });
+        if (document.body && document.body.classList) document.body.classList.toggle('welcome-open', !!w);
+        if (!w) return;
+
+        const set = (id, text) => {
+            const element = document.getElementById(id);
+            if (element) element.textContent = text;
+        };
+        const show = (id, visible) => {
+            const element = document.getElementById(id);
+            if (element) element.hidden = !visible;
+        };
+        ['start', 'language', 'math', 'ready'].forEach(step => show(`welcome-step-${step}`, w.step === step));
+        if (overlay.dataset) overlay.dataset.step = w.step;
+        set('welcome-title', w.reopened ? 'How Flashcards works' : 'Welcome to Flashcards');
+        set('welcome-ask', w.reopened ? 'Add another deck' : 'What would you like to start with?');
+        show('welcome-account', !w.reopened && !this.account && this.auth.configured);
+
+        document.querySelectorAll('[data-language]').forEach(button => {
+            button.setAttribute('aria-pressed', String(!w.other.trim() && button.dataset.language === w.language));
+        });
+        document.querySelectorAll('[data-operation]').forEach(button => {
+            button.setAttribute('aria-pressed', String(w.operations.has(button.dataset.operation)));
+        });
+        if (w.step === 'language' || w.step === 'math') {
+            const choice = this.welcomeChoice();
+            const count = choice.cards.length;
+            const label = `Create ${choice.deck.name} deck${count ? ` · ${count} cards` : ''}`;
+            set(`welcome-create-${w.step}`, label);
+            if (w.step === 'language') {
+                show('welcome-starter-row', choice.hasStarter);
+                set('welcome-error', w.error);
+                show('welcome-error', !!w.error);
+            }
+        }
+        if (w.step === 'ready') {
+            set('welcome-ready-title', `Your ${w.deck.name} deck is ready`);
+            set('welcome-ready-text', w.count
+                ? `It has ${w.count} cards to start with. You can change them or add your own at any time.`
+                : 'It is empty for now. Add a few cards you want to remember.');
+            const start = document.getElementById('welcome-start-btn');
+            if (start) start.hidden = w.count === 0;
+        }
+    }
+
+    handleWelcomeClick(button) {
+        const w = this.welcome;
+        if (!w) return;
+        const { welcomeAction, language, operation } = button.dataset;
+        if (language) {
+            w.language = language;
+            w.other = '';
+            w.error = '';
+            this.setInputValue('welcome-other', '');
+        } else if (operation) {
+            if (w.operations.has(operation)) w.operations.delete(operation);
+            else w.operations.add(operation);
+        } else if (welcomeAction === 'language' || welcomeAction === 'math' || welcomeAction === 'start') {
+            w.step = welcomeAction;
+        } else if (welcomeAction === 'create') {
+            this.createWelcomeDeck();
+            return;
+        } else if (welcomeAction === 'sign-in') {
+            this.signIn();
+            return;
+        } else if (welcomeAction === 'study' || welcomeAction === 'add-card') {
+            this.closeWelcome();
+            this.switchTab(welcomeAction === 'study' ? 'study' : 'manage');
+            if (welcomeAction === 'add-card') this.openAddCard();
+            return;
+        } else if (welcomeAction === 'close') {
+            this.closeWelcome();
+            return;
+        }
+        this.renderWelcome();
+    }
+
+    setupDeckListeners() {
+        const openPicker = () => this.openDeckSheet();
+        this.listen('study-deck-btn', 'click', openPicker);
+        this.listen('cards-deck-btn', 'click', openPicker);
+        this.listen('add-deck-btn', 'click', () => this.openWelcome(true));
+        this.listen('help-btn', 'click', () => this.openWelcome(true));
+        this.listen('deck-sheet', 'click', (e) => {
+            const button = e.target && e.target.closest ? e.target.closest('[data-deck-action]') : null;
+            if (button) this.handleDeckAction(button.dataset.deckAction, button.dataset.deck);
+        });
+        this.listen('deck-sheet', 'keydown', (e) => {
+            if (e.key === 'Enter' && e.target.id === 'deck-name-input') this.handleDeckAction('rename');
+        });
+        this.listen('welcome', 'click', (e) => {
+            const button = e.target && e.target.closest ? e.target.closest('button') : null;
+            if (button) this.handleWelcomeClick(button);
+        });
+        const choose = (key, value) => {
+            if (!this.welcome) return;
+            this.welcome[key] = value;
+            this.welcome.error = '';
+            this.renderWelcome();
+        };
+        this.listen('welcome-other', 'input', (e) => choose('other', e.target.value));
+        this.listen('welcome-back-language', 'change', (e) => choose('back', e.target.value));
+        this.listen('welcome-starter', 'change', (e) => choose('starter', e.target.checked));
+
+        // Math symbols that phone keyboards bury
+        ['bulgarian-input', 'english-input'].forEach(id => this.listen(id, 'focus', () => { this.symbolField = id; }));
+        this.listen('math-symbols', 'click', (e) => {
+            const button = e.target && e.target.closest ? e.target.closest('[data-symbol]') : null;
+            if (button) this.insertSymbol(button.dataset.symbol);
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            if (this.welcome) this.closeWelcome();
+            else this.closeDeckSheet();
+        });
+
+        // Voices load after the page does in some browsers
+        if (this.speechSupported() && window.speechSynthesis.addEventListener) {
+            window.speechSynthesis.addEventListener('voiceschanged', () => this.updateSpeakButton());
+        }
+    }
+
+    insertSymbol(symbol) {
+        const input = document.getElementById(this.symbolField);
+        if (!input) return;
+        const value = String(input.value || '');
+        input.value = value + (value && !value.endsWith(' ') ? ' ' : '') + symbol + ' ';
+        this.focusElement(this.symbolField);
+    }
+
+    deckCards(deckId = this.deckId) {
+        return this.cards.filter(card => (card.deckId || DEFAULT_DECK_ID) === (deckId || DEFAULT_DECK_ID));
     }
     
     parseStoredCards(stored) {
@@ -533,27 +1125,6 @@ class FlashcardApp {
         this.storage.setItem('flashcardsCorruptBackup', stored);
         console.error('Saved flashcards were unreadable; starting with an empty deck.');
         return [];
-    }
-
-    initializeSampleCards() {
-        // Create 10 sample cards for first-time users
-        // These cards cover basic Bulgarian phrases across different categories
-        
-        // Greetings (3 cards)
-        this.addCard('Здравей', 'Hello', 'Greetings');
-        this.addCard('Довиждане', 'Goodbye', 'Greetings');
-        this.addCard('Добро утро', 'Good morning', 'Greetings');
-        
-        // Questions (3 cards)
-        this.addCard('Как си?', 'How are you?', 'Questions');
-        this.addCard('Как се казваш?', 'What is your name?', 'Questions');
-        this.addCard('Къде е...?', 'Where is...?', 'Questions');
-        
-        // Basic Phrases (4 cards)
-        this.addCard('Благодаря', 'Thank you', 'Basic Phrases');
-        this.addCard('Моля', 'Please', 'Basic Phrases');
-        this.addCard('Да', 'Yes', 'Basic Phrases');
-        this.addCard('Не', 'No', 'Basic Phrases');
     }
 
     saveToStorage() {
@@ -799,11 +1370,17 @@ class FlashcardApp {
         return this.lastCardId;
     }
 
-    addCard(bulgarian, english, category = '') {
+    addCard(front, back, category = '') {
+        if (!this.currentDeck()) {
+            this.decks.push(defaultDeck());
+            this.selectDeck(DEFAULT_DECK_ID);
+            this.storage.saveDeck(this.currentDeck(), this.decks);
+        }
         const card = {
             id: this.nextCardId(),
-            bulgarian: bulgarian.trim(),
-            english: english.trim(),
+            deckId: this.deckId,
+            front: front.trim(),
+            back: back.trim(),
             category: category.trim(),
             createdAt: new Date().toISOString(),
             buried: false
@@ -828,13 +1405,13 @@ class FlashcardApp {
         this.updateUI();
     }
 
-    editCard(id, bulgarian, english, category = '') {
+    editCard(id, front, back, category = '') {
         const card = this.cards.find(c => c.id === id);
         if (card) {
-            card.bulgarian = bulgarian.trim();
-            card.english = english.trim();
+            card.front = front.trim();
+            card.back = back.trim();
             card.category = category.trim();
-            this.storage.updateCard(id, { bulgarian: card.bulgarian, english: card.english, category: card.category }, this.cards);
+            this.storage.updateCard(id, { front: card.front, back: card.back, category: card.category }, this.cards);
             this.updateUI();
         }
     }
@@ -909,8 +1486,8 @@ class FlashcardApp {
         if (!card) return;
 
         this.editingCardId = id;
-        this.setInputValue('bulgarian-input', card.bulgarian);
-        this.setInputValue('english-input', card.english);
+        this.setInputValue('bulgarian-input', card.front);
+        this.setInputValue('english-input', card.back);
         this.setInputValue('category-input', '');
         this.formTopic = card.category || '';
         this.newTopicOpen = false;
@@ -958,7 +1535,10 @@ class FlashcardApp {
         const category = this.formTopicValue();
 
         if (!bulgarian || !english) {
-            this.cardFormError = 'Fill in both the Bulgarian and the English.';
+            const sides = this.deckSides();
+            this.cardFormError = this.isMathDeck()
+                ? 'Fill in both the question and the answer.'
+                : `Fill in both the ${sides.front.name} and the ${sides.back.name}.`;
             this.updateCardForm();
             this.focusElement(bulgarian ? 'english-input' : 'bulgarian-input');
             return null;
@@ -1155,6 +1735,7 @@ class FlashcardApp {
             flashcard.classList.remove('flipped');
             this.hideFeedbackButtons();
         }
+        this.updateSpeakButton();
     }
 
     resetFlip() {
@@ -1357,11 +1938,12 @@ class FlashcardApp {
     getCategories() {
         // Get unique categories from all cards
         const categories = new Set();
-        this.cards.forEach(card => {
+        this.deckCards().forEach(card => {
             const category = card.category || '';
             categories.add(category);
         });
-        return Array.from(categories).sort();
+        // By name, with numbers in order: "2 times table" before "10 times table"
+        return Array.from(categories).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     }
 
     setActiveCategories(categories) {
@@ -1377,7 +1959,7 @@ class FlashcardApp {
     // Get cards filtered by category only (ignoring session state)
     getFilteredCardsByCategory() {
         // Filter out buried cards
-        const activeCards = this.cards.filter(card => !card.buried);
+        const activeCards = this.deckCards().filter(card => !card.buried);
         
         if (this.activeCategories.length === 0) {
             return activeCards;
@@ -1488,6 +2070,7 @@ class FlashcardApp {
     collectPreferences() {
         return {
             studyDirection: this.direction,
+            deck: this.deckId,
             activeCategories: this.activeCategories.length > 0 ? this.activeCategories.slice() : null,
             shuffleEnabled: this.shuffleEnabled,
             cardLimit: this.cardLimit !== null && this.cardLimit > 0 ? this.cardLimit : null,
@@ -1502,8 +2085,12 @@ class FlashcardApp {
     // Takes preferences from the API into the app state and the local cache
     applyPreferences(prefs) {
         if (!prefs) return;
-        if (prefs.studyDirection === 'bg-en' || prefs.studyDirection === 'en-bg') {
-            this.direction = prefs.studyDirection;
+        if (prefs.deck && this.decks.some(deck => deck.id === prefs.deck)) {
+            this.deckId = prefs.deck;
+            this.storage.setItem('currentDeck', this.deckId);
+        }
+        if (normalizeDirection(prefs.studyDirection)) {
+            this.direction = normalizeDirection(prefs.studyDirection);
             this.storage.setItem('studyDirection', this.direction);
         }
         this.activeCategories = Array.isArray(prefs.activeCategories) ? prefs.activeCategories.slice() : [];
@@ -1522,6 +2109,8 @@ class FlashcardApp {
 
     // UI updates
     updateUI() {
+        this.renderDeckButtons();
+        this.renderDeckSheet();
         this.updateStudyTab();
         this.updateManageTab();
         this.updateStatsTab();
@@ -1591,9 +2180,17 @@ class FlashcardApp {
 
         this.updateUserSelect();
 
-        // Check if we have any cards at all
-        if (this.cards.length === 0) {
+        // Check if the open deck has any cards at all
+        if (this.deckCards().length === 0) {
             noCardsMessage.style.display = 'block';
+            const text = document.getElementById('no-cards-text');
+            if (text) {
+                text.textContent = this.currentDeck()
+                    ? 'No cards in this deck yet! Go to "My cards" to add some.'
+                    : 'No decks yet. Add one to start studying.';
+            }
+            const addDeck = document.getElementById('add-deck-btn');
+            if (addDeck) addDeck.hidden = !!this.currentDeck();
             cardContainer.style.display = 'none';
             if (studyOptions) studyOptions.style.display = 'none';
             if (startSessionBtn) startSessionBtn.style.display = 'none';
@@ -1635,13 +2232,21 @@ class FlashcardApp {
             // Update category filter display when showing options
             this.updateCategoryFilterDisplay();
             
-            // Update direction button active states when showing options
-            document.getElementById('direction-bg-en').classList.toggle('active', this.direction === 'bg-en');
-            document.getElementById('direction-en-bg').classList.toggle('active', this.direction === 'en-bg');
+            this.updateDirectionOptions();
+            document.getElementById('direction-front-back').classList.toggle('active', this.direction === 'front-back');
+            document.getElementById('direction-back-front').classList.toggle('active', this.direction === 'back-front');
             
             // Update shuffle checkbox and the card limit choice
             this.updateSessionOptionsDisplay();
         }
+    }
+
+    updateDirectionOptions() {
+        const group = document.getElementById('direction-group');
+        if (group) group.hidden = this.isMathDeck();
+        const { front, back } = this.deckSides();
+        document.getElementById('direction-front-back').textContent = `${front.name} → ${back.name}`;
+        document.getElementById('direction-back-front').textContent = `${back.name} → ${front.name}`;
     }
 
     // The tab bar gets out of the way on phones while a session is on screen
@@ -1669,11 +2274,29 @@ class FlashcardApp {
         }
     }
 
-    // Which language each side of the current card is in
+    // What each side of the card on screen is called, with its speech code
     sideLanguages() {
-        return this.direction === 'bg-en'
-            ? { front: 'Bulgarian', back: 'English' }
-            : { front: 'English', back: 'Bulgarian' };
+        const sides = this.deckSides();
+        return this.studyDirection() === 'front-back'
+            ? { front: sides.front, back: sides.back }
+            : { front: sides.back, back: sides.front };
+    }
+
+    // An empty voice list means the browser is not saying, so the button is offered anyway
+    hasVoice(code) {
+        if (!code || !this.speechSupported()) return false;
+        const synth = window.speechSynthesis;
+        const voices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
+        if (!voices || voices.length === 0) return true;
+        const language = code.split('-')[0].toLowerCase();
+        return voices.some(voice => String(voice.lang).toLowerCase().split(/[-_]/)[0] === language);
+    }
+
+    updateSpeakButton() {
+        const button = document.getElementById('speak-btn');
+        if (!button) return;
+        const side = this.sideLanguages()[this.isFlipped ? 'back' : 'front'];
+        button.style.display = !this.isMathDeck() && this.hasVoice(side.code) ? '' : 'none';
     }
 
     speechSupported() {
@@ -1691,7 +2314,7 @@ class FlashcardApp {
         const text = document.getElementById(`card-${side}-text`).textContent;
         if (!text) return;
         const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = this.sideLanguages()[side] === 'Bulgarian' ? 'bg-BG' : 'en-US';
+        utterance.lang = this.sideLanguages()[side].code;
         window.speechSynthesis.cancel();
         window.speechSynthesis.speak(utterance);
     }
@@ -1752,23 +2375,30 @@ class FlashcardApp {
         const currentCard = filteredCards[this.currentCardIndex];
         
         // Update direction buttons
-        document.getElementById('direction-bg-en').classList.toggle('active', this.direction === 'bg-en');
-        document.getElementById('direction-en-bg').classList.toggle('active', this.direction === 'en-bg');
+        document.getElementById('direction-front-back').classList.toggle('active', this.direction === 'front-back');
+        document.getElementById('direction-back-front').classList.toggle('active', this.direction === 'back-front');
         
         // Update card content based on direction
-        const frontText = this.direction === 'bg-en' ? currentCard.bulgarian : currentCard.english;
-        const backText = this.direction === 'bg-en' ? currentCard.english : currentCard.bulgarian;
+        const reversed = this.studyDirection() === 'back-front';
+        const frontText = reversed ? currentCard.back : currentCard.front;
+        const backText = reversed ? currentCard.front : currentCard.back;
         const languages = this.sideLanguages();
-        document.getElementById('card-front-lang').textContent = languages.front;
-        document.getElementById('card-back-lang').textContent = languages.back;
+        // A math card is headed by its topic ("7 times table") rather than a language
+        const heading = side => (this.isMathDeck() && currentCard.category) || languages[side].name;
+        document.getElementById('card-front-lang').textContent = heading('front');
+        document.getElementById('card-back-lang').textContent = heading('back');
+        const langOf = { 'card-front-text': 'front', 'card-back-question': 'front', 'card-back-text': 'back' };
+        Object.entries(langOf).forEach(([id, side]) => {
+            const element = document.getElementById(id);
+            if (element) element.lang = languages[side].code.split('-')[0];
+        });
         document.getElementById('card-front-text').textContent = frontText;
         document.getElementById('card-back-text').textContent = backText;
         // The back repeats the question, small, above the answer
         document.getElementById('card-back-question').textContent = frontText;
         this.fitCardText();
 
-        const speakBtn = document.getElementById('speak-btn');
-        if (speakBtn) speakBtn.style.display = this.speechSupported() ? '' : 'none';
+        this.updateSpeakButton();
         
         // Update position against the fixed session size. The deck grows when a queued card is
         // reviewed again and shrinks when a card is buried, so count from the end of the deck.
@@ -1793,8 +2423,9 @@ class FlashcardApp {
 
     // My cards: heading and count, search, topic chips, the list, and the add/edit form
     updateManageTab() {
-        const total = this.cards.length;
-        const skipped = this.cards.filter(card => card.buried).length;
+        const cards = this.deckCards();
+        const total = cards.length;
+        const skipped = cards.filter(card => card.buried).length;
         const countElement = document.getElementById('card-count');
         if (countElement) {
             countElement.textContent = `${total} card${total === 1 ? '' : 's'}` + (skipped ? ` · ${skipped} skipped` : '');
@@ -1805,10 +2436,42 @@ class FlashcardApp {
             this.cardsTopic = null;
         }
 
+        this.updateDeckWording();
         this.renderCardsTopics();
         this.renderCardsList();
         this.updateCardForm();
         this.renderSheet();
+    }
+
+    // Names the two sides of the open deck on the form, the list and the search
+    updateDeckWording() {
+        const math = this.isMathDeck();
+        const { front, back } = this.deckSides();
+        const set = (id, text) => {
+            const element = document.getElementById(id);
+            if (element) element.textContent = text;
+        };
+        set('front-label', front.name);
+        set('back-label', back.name);
+        set('front-head', front.name);
+        set('back-head', back.name);
+        const example = (side, bulgarian, english) => side.name === 'Bulgarian' ? `e.g. ${bulgarian}` : side.name === 'English' ? `e.g. ${english}` : '';
+        const input = (id, side, placeholder) => {
+            const element = document.getElementById(id);
+            if (!element) return;
+            element.placeholder = placeholder;
+            element.lang = side.code.split('-')[0];
+        };
+        input('bulgarian-input', front, math ? 'e.g. 7 × 8' : example(front, 'Добър ден', 'Good afternoon'));
+        input('english-input', back, math ? 'e.g. 56' : example(back, 'Добър ден', 'Good afternoon'));
+        const search = document.getElementById('card-search');
+        if (search) search.placeholder = math ? 'Search questions or answers' : `Search ${front.name} or ${back.name}`;
+        const symbols = document.getElementById('math-symbols');
+        if (symbols) symbols.hidden = !math;
+        const add = document.getElementById('open-add-card-btn');
+        if (add) add.hidden = !this.currentDeck();
+        const form = document.getElementById('card-form');
+        if (form && form.classList) form.classList.toggle('no-deck', !this.currentDeck());
     }
 
     topicName(category) {
@@ -1831,19 +2494,20 @@ class FlashcardApp {
             const data = value === null ? 'data-topic-all="true"' : `data-topic="${this.escapeText(value)}"`;
             return `<button type="button" class="chip${selected ? ' selected' : ''}" aria-pressed="${selected}" ${data}>${this.escapeText(label)} <span class="chip-count">${count}</span></button>`;
         };
-        container.innerHTML = [chip(null, 'All', this.cards.length)]
+        const cards = this.deckCards();
+        container.innerHTML = [chip(null, 'All', cards.length)]
             .concat(categories.map(category => chip(category, this.topicName(category),
-                this.cards.filter(card => (card.category || '') === category).length)))
+                cards.filter(card => (card.category || '') === category).length)))
             .join('');
     }
 
     // The cards the list shows: the picked topic, then the search over both languages
     getVisibleCards() {
         const query = this.cardSearch.trim().toLocaleLowerCase();
-        return this.cards.filter(card => {
+        return this.deckCards().filter(card => {
             if (this.cardsTopic !== null && (card.category || '') !== this.cardsTopic) return false;
             if (!query) return true;
-            return card.bulgarian.toLocaleLowerCase().includes(query) || card.english.toLocaleLowerCase().includes(query);
+            return card.front.toLocaleLowerCase().includes(query) || card.back.toLocaleLowerCase().includes(query);
         });
     }
 
@@ -1855,20 +2519,20 @@ class FlashcardApp {
 
         if (empty) {
             empty.hidden = cards.length > 0;
-            empty.textContent = this.cards.length === 0
-                ? 'No cards yet. Add your first card to start studying.'
+            empty.textContent = !this.currentDeck() ? 'No decks yet. Add one from the Study tab.'
+                : this.deckCards().length === 0 ? 'No cards yet. Add your first card to start studying.'
                 : 'No cards match. Try another word or topic.';
         }
 
         list.innerHTML = cards.map(card => {
-            const name = this.escapeText(card.bulgarian);
+            const name = this.escapeText(card.front);
             const skipped = !!card.buried;
             const skipButton = skipped
                 ? `<button type="button" class="pill-btn row-only-wide" data-card-action="skip" aria-label="Bring ${name} back into study">Bring back</button>`
                 : `<button type="button" class="icon-btn row-only-wide" data-card-action="skip" aria-label="Skip ${name} for now" title="Skip for now"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6v12M15 6v12"></path></svg></button>`;
             return `<li class="card-row${skipped ? ' is-skipped' : ''}" data-id="${card.id}">
-                <span class="card-row-bg" lang="bg">${this.escapeHtml(card.bulgarian)}${skipped ? ' <span class="skipped-tag">Skipped</span>' : ''}</span>
-                <span class="card-row-en">${this.escapeHtml(card.english)}</span>
+                <span class="card-row-bg" dir="auto">${this.escapeHtml(card.front)}${skipped ? ' <span class="skipped-tag">Skipped</span>' : ''}</span>
+                <span class="card-row-en" dir="auto">${this.escapeHtml(card.back)}</span>
                 <span class="card-row-topic">${card.category ? `<span class="topic-tag">${this.escapeHtml(card.category)}</span>` : ''}</span>
                 <span class="card-row-actions">
                     ${skipped ? '' : `<button type="button" class="icon-btn row-only-wide" data-card-action="edit" aria-label="Edit ${name}" title="Edit"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"></path></svg></button>`}
@@ -1886,7 +2550,7 @@ class FlashcardApp {
         if (!form) return;
         const editing = this.editingCardId !== null;
         const title = document.getElementById('card-form-title');
-        if (title) title.textContent = editing ? 'Edit card' : 'Add a card';
+        if (title) title.textContent = editing ? 'Edit card' : this.isMathDeck() ? 'Add a math card' : 'Add a card';
         const save = document.getElementById('add-card-btn');
         if (save) save.innerHTML = editing ? 'Save changes' : 'Save card <kbd class="key-hint">Enter</kbd>';
         const another = document.getElementById('save-another-btn');
@@ -1959,7 +2623,7 @@ class FlashcardApp {
             `<button type="button" class="sheet-option${extra}" data-sheet-action="${action}"><span class="sheet-option-label">${label}</span>${help ? `<span class="sheet-option-help">${help}</span>` : ''}</button>`;
 
         if (this.sheet.kind === 'actions') {
-            if (title) title.textContent = card.bulgarian;
+            if (title) title.textContent = card.front;
             body.innerHTML = option('edit', 'Edit card') +
                 (card.buried
                     ? option('skip', 'Bring back into study', 'It will show up in sessions again.')
@@ -1973,8 +2637,13 @@ class FlashcardApp {
                 option('replace', 'Replace all my cards', 'Deletes your cards and uses the ones in a file instead.', ' danger outlined');
         } else if (this.sheet.kind === 'confirm') {
             const count = this.cards.length;
+            const inDeck = this.deckCards().length;
+            const deck = this.currentDeck();
             if (title) title.textContent = 'Replace all your cards?';
-            body.innerHTML = `<p class="sheet-text">This deletes all ${count} of your card${count === 1 ? '' : 's'} and replaces them with the cards in the file you choose. <button type="button" class="link-btn inline-link" data-sheet-action="export">Download a backup first</button> if you might want them back.</p>
+            const scope = this.decks.length > 1
+                ? `A backup that names decks deletes all ${count} of your cards in every deck. An older file without deck names deletes only the ${inDeck} in ${this.escapeText(deck.name)}. The cards in the file take their place.`
+                : `This deletes all ${count} of your card${count === 1 ? '' : 's'} and replaces them with the cards in the file you choose.`;
+            body.innerHTML = `<p class="sheet-text">${scope} <button type="button" class="link-btn inline-link" data-sheet-action="export">Download a backup first</button> if you might want them back.</p>
                 <div class="sheet-buttons">
                     <button type="button" class="btn btn-outline" data-sheet-action="close">Cancel</button>
                     <button type="button" class="btn btn-danger-solid" data-sheet-action="choose-replace">Choose file</button>
@@ -2085,7 +2754,7 @@ class FlashcardApp {
         checkboxesContainer.innerHTML = categories.map(category => {
             const displayName = category || 'Uncategorized';
             const isChecked = this.activeCategories.length === 0 || this.activeCategories.includes(category);
-            const count = this.cards.filter(card => !card.buried && (card.category || '') === category).length;
+            const count = this.deckCards().filter(card => !card.buried && (card.category || '') === category).length;
             return `
                 <label class="category-checkbox chip">
                     <input type="checkbox" value="${this.escapeHtml(category)}" ${isChecked ? 'checked' : ''}>
@@ -2427,13 +3096,12 @@ class FlashcardApp {
             return;
         }
 
-        // Generate CSV content: English in column 1, Bulgarian in column 2, Category in column 3
-        const csvContent = this.cards.map(card => {
-            const english = this.escapeCsvField(card.english);
-            const bulgarian = this.escapeCsvField(card.bulgarian);
-            const category = this.escapeCsvField(card.category || '');
-            return `${english},${bulgarian},${category}`;
-        }).join('\n');
+        // Every deck, with a header row that tells these apart from older backups
+        const deckNames = new Map(this.decks.map(deck => [deck.id, deck.name]));
+        const rows = this.cards.map(card => [card.front, card.back, card.category || '', deckNames.get(card.deckId) || '']);
+        const csvContent = [CSV_HEADER, ...rows]
+            .map(row => row.map(field => this.escapeCsvField(field)).join(','))
+            .join('\n');
 
         // Create blob and download
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -2524,12 +3192,35 @@ class FlashcardApp {
                english.trim() !== '' && bulgarian.trim() !== '';
     }
 
-    isDuplicate(english, bulgarian, category = '') {
-        return this.cards.some(card => 
-            card.english.toLowerCase() === english.toLowerCase() && 
-            card.bulgarian.toLowerCase() === bulgarian.toLowerCase() &&
+    isDuplicate(english, bulgarian, category = '', deckId = this.deckId) {
+        return this.deckCards(deckId).some(card => 
+            card.back.toLowerCase() === english.toLowerCase() && 
+            card.front.toLowerCase() === bulgarian.toLowerCase() &&
             (card.category || '').toLowerCase() === category.toLowerCase()
         );
+    }
+
+    // The deck a file's card goes into: the one it names, or the open deck
+    findImportDeck(name) {
+        if (!name) return this.currentDeck();
+        return this.decks.find(deck => deck.name.toLowerCase() === name.toLowerCase()) || null;
+    }
+
+    importDeck(name) {
+        const found = this.findImportDeck(name);
+        if (found) return found;
+        if (!name) {
+            const deck = defaultDeck();
+            this.decks.push(deck);
+            this.selectDeck(deck.id);
+            this.storage.saveDeck(deck, this.decks);
+            return deck;
+        }
+        // A backup carries only the name, so math and known languages are recognised by it
+        if (/^math\b/i.test(name)) {
+            return this.addDeck({ type: 'math', name, front: { name: 'Question', code: '' }, back: { name: 'Answer', code: '' } });
+        }
+        return this.addDeck({ type: 'language', name, front: languageSide(name), back: languageSide('English') });
     }
 
     importCards(file, replace = false) {
@@ -2537,63 +3228,72 @@ class FlashcardApp {
         
         reader.onload = (e) => {
             try {
-                const text = e.target.result;
-                const rows = this.parseCSV(text);
+                const rows = this.parseCSV(e.target.result.replace(/^\uFEFF/, ''));
+                // Files without the header are older backups: English, Bulgarian, topic
+                const named = rows.length > 0 && CSV_HEADER.every((title, i) =>
+                    (rows[0][i] || '').toLowerCase() === title.toLowerCase());
+                if (named) rows.shift();
 
                 if (rows.length === 0) {
                     this.showToast('That file has no cards in it');
                     return;
                 }
 
-                let importedCount = 0;
                 let skippedCount = 0;
-                const newCards = [];
+                const entries = []; // { front, back, category, deckName }
 
                 for (const row of rows) {
                     if (row.length < 2) {
                         continue; // Skip rows with less than 2 columns
                     }
 
-                    const english = row[0];
-                    const bulgarian = row[1];
+                    const front = named ? row[0] : row[1];
+                    const back = named ? row[1] : row[0];
                     const category = row.length >= 3 ? row[2] : ''; // Parse third column as category
+                    const deckName = named ? (row[3] || '') : '';
 
-                    if (!this.validateCardData(english, bulgarian, category)) {
+                    if (!this.validateCardData(back, front, category)) {
                         continue; // Skip invalid cards
                     }
 
-                    if (!replace && this.isDuplicate(english, bulgarian, category)) {
+                    const deck = this.findImportDeck(deckName);
+                    if (!replace && deck && this.isDuplicate(back, front, category, deck.id)) {
                         skippedCount++;
                         continue; // Skip duplicates when merging
                     }
 
-                    newCards.push({
-                        id: this.nextCardId(),
-                        english: english.trim(),
-                        bulgarian: bulgarian.trim(),
-                        category: category.trim(),
-                        createdAt: new Date().toISOString()
-                    });
-                    importedCount++;
+                    entries.push({ front: front.trim(), back: back.trim(), category: category.trim(), deckName });
                 }
 
                 // A file with nothing usable never wipes the cards you have
-                if (newCards.length === 0) {
+                if (entries.length === 0) {
                     this.showToast(skippedCount > 0
                         ? `No new cards: all ${skippedCount} are already in your list`
-                        : 'No cards found. Each line needs the English, then the Bulgarian.');
+                        : 'No cards found. Each line needs both sides of the card.');
                     return;
                 }
 
                 this.commitPendingDelete();
+                // Decks the file names that are not here yet are made before their cards arrive
+                const newCards = entries.map(entry => ({
+                    id: this.nextCardId(),
+                    deckId: this.importDeck(entry.deckName).id,
+                    front: entry.front,
+                    back: entry.back,
+                    category: entry.category,
+                    createdAt: new Date().toISOString()
+                }));
+                const importedCount = newCards.length;
                 if (replace) {
-                    this.cards = newCards;
-                    this.storage.replaceCards(this.cards);
+                    const only = named ? null : this.deckId;
+                    this.cards = only === null ? newCards : this.cards.filter(card => card.deckId !== only).concat(newCards);
+                    this.storage.replaceCards(this.cards, only);
                 } else {
                     this.cards.push(...newCards);
                     this.storage.addCards(newCards, this.cards);
                 }
 
+                if (!this.currentDeck()) this.selectDeck(null);
                 this.updateUI();
 
                 const plural = importedCount === 1 ? '' : 's';
@@ -2620,6 +3320,8 @@ class FlashcardApp {
 
     // Event listeners
     setupEventListeners() {
+        this.setupDeckListeners();
+
         // Tab switching
         document.querySelectorAll('.tab-button').forEach(button => {
             button.addEventListener('click', () => {
@@ -2629,12 +3331,12 @@ class FlashcardApp {
         });
 
         // Direction switching
-        document.getElementById('direction-bg-en').addEventListener('click', () => {
-            this.setDirection('bg-en');
+        document.getElementById('direction-front-back').addEventListener('click', () => {
+            this.setDirection('front-back');
         });
 
-        document.getElementById('direction-en-bg').addEventListener('click', () => {
-            this.setDirection('en-bg');
+        document.getElementById('direction-back-front').addEventListener('click', () => {
+            this.setDirection('back-front');
         });
 
         // Session management
@@ -2814,7 +3516,7 @@ class FlashcardApp {
         document.addEventListener('keydown', (e) => {
             const activeTab = document.querySelector('.tab-content.active').id;
             const typing = e.target && e.target.matches && e.target.matches('input, textarea, select');
-            if (typing) return;
+            if (typing || this.welcome || this.deckSheet) return;
             
             // Keyboard shortcuts only work in study tab when in a session
             if (activeTab === 'study-tab' && this.inSession && this.cards.length > 0) {
@@ -3009,6 +3711,7 @@ class FlashcardApp {
             this.account = null;
             this.setSyncStatus({ state: 'local', pending: 0 });
             this.updateUI();
+            this.maybeShowWelcome();
         });
     }
 
@@ -3018,6 +3721,7 @@ class FlashcardApp {
         if (!this.auth.accountId) {
             this.setSyncStatus({ state: 'local', pending: 0 });
             this.updateUI();
+            this.maybeShowWelcome();
             return null;
         }
 
@@ -3026,7 +3730,8 @@ class FlashcardApp {
         this.account = { id: this.auth.accountId, name: this.auth.displayName };
         // Show the cached copy of this account's data right away, then refresh it from the API
         this.useStorage(storage);
-        await this.resyncAccount();
+        // Only a synced account with no cards is new; offline, an empty cache proves nothing
+        if (await this.resyncAccount()) this.maybeShowWelcome();
         return this.account;
     }
 
@@ -3042,6 +3747,7 @@ class FlashcardApp {
         this.loadUsers();
         this.loadStudySessions();
         this.loadFromStorage();
+        this.loadDecks();
         this.loadCategoryPreference();
         this.loadSessionPreferences();
         this.loadStatsPreferences();
@@ -3086,7 +3792,7 @@ class FlashcardApp {
                 return [];
             }
         };
-        const cards = parseList(guest.getItem('flashcards')).filter(card => card && card.bulgarian && card.english);
+        const cards = parseList(guest.getItem('flashcards')).filter(card => card && (card.front ?? card.bulgarian) && (card.back ?? card.english));
         const sessions = parseList(guest.getItem('studySessions')).filter(session => session && typeof session.date === 'string');
 
         const activeCategories = parseList(guest.getItem('activeCategories'));
@@ -3095,7 +3801,8 @@ class FlashcardApp {
             .filter(name => typeof name === 'string' && name.trim() && name.trim() !== DEFAULT_USER)
             .map(name => name.trim());
         const preferences = {
-            studyDirection: guest.getItem('studyDirection') || 'bg-en',
+            studyDirection: normalizeDirection(guest.getItem('studyDirection')) || 'front-back',
+            deck: guest.getItem('currentDeck') || null,
             activeCategories: activeCategories.length > 0 ? activeCategories : null,
             shuffleEnabled: guest.getItem('shuffleEnabled') === 'true',
             cardLimit: cardLimit > 0 ? cardLimit : null,
@@ -3103,6 +3810,7 @@ class FlashcardApp {
         };
 
         return this.storage.migrate({
+            decks: parseList(guest.getItem('decks')),
             cards: cards.map(toApiCard),
             studySessions: sessions.map(toApiSession),
             people,
@@ -3118,6 +3826,9 @@ class FlashcardApp {
             this.cards = this.cards.filter(card => card.id !== this.pendingDelete.card.id);
         }
         this.lastCardId = this.cards.reduce((max, card) => Math.max(max, Number(card.id) || 0), 0);
+        if (Array.isArray(state.decks)) this.decks = state.decks.slice();
+        this.ensureDecksForCards();
+        this.selectDeck(this.deckId);
         this.studySessions = (state.studySessions || []).map(fromApiSession);
         this.pruneStudySessions();
         if (Array.isArray(state.people)) {
@@ -3129,6 +3840,7 @@ class FlashcardApp {
         // Cache the account's data so the next load shows it before the API answers
         this.storage.saveCards(this.cards);
         this.storage.saveSessions(this.studySessions);
+        this.storage.saveDecks(this.decks);
         this.currentCardIndex = 0;
         this.reviewQueue = [];
         if (this.editingCardId !== null && !this.cards.some(card => card.id === this.editingCardId)) {
@@ -3136,6 +3848,9 @@ class FlashcardApp {
         }
         this.loadTodayTotals();
         this.updateUI();
+        if (this.welcome && !this.welcome.reopened && this.welcome.step !== 'ready' && this.cards.length > 0) {
+            this.closeWelcome();
+        }
     }
 
     setSyncStatus(status) {

@@ -64,11 +64,11 @@ const app = new FlashcardApp();
 
 // Setup: Create 5 test cards
 app.cards = [
-    { id: 1, bulgarian: 'Card 1', english: 'Card One', category: 'Test' },
-    { id: 2, bulgarian: 'Card 2', english: 'Card Two', category: 'Test' },
-    { id: 3, bulgarian: 'Card 3', english: 'Card Three', category: 'Test' },
-    { id: 4, bulgarian: 'Card 4', english: 'Card Four', category: 'Test' },
-    { id: 5, bulgarian: 'Card 5', english: 'Card Five', category: 'Test' }
+    { id: 1, front: 'Card 1', back: 'Card One', category: 'Test' },
+    { id: 2, front: 'Card 2', back: 'Card Two', category: 'Test' },
+    { id: 3, front: 'Card 3', back: 'Card Three', category: 'Test' },
+    { id: 4, front: 'Card 4', back: 'Card Four', category: 'Test' },
+    { id: 5, front: 'Card 5', back: 'Card Five', category: 'Test' }
 ];
 
 app.inSession = true;

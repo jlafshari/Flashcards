@@ -6,7 +6,11 @@ export const MAX_TEXT_LENGTH = 500;
 export const MAX_CATEGORY_LENGTH = 100;
 export const MAX_BULK_CARDS = 10000;
 export const MAX_BODY_BYTES = 1_000_000;
-export const STUDY_DIRECTIONS = ['bg-en', 'en-bg'];
+export const STUDY_DIRECTIONS = ['front-back', 'back-front'];
+const OLD_DIRECTIONS = { 'bg-en': 'front-back', 'en-bg': 'back-front' }; // sent by older copies of the site
+export const DECK_TYPES = ['language', 'math'];
+export const DEFAULT_DECK_ID = 'bulgarian'; // Cards saved before decks existed belong to this deck
+export const MAX_DECKS = 50;
 export const STATS_RANGES = [7, 30];
 export const MAX_CARD_LIMIT = 10000;
 export const DEFAULT_USER = 'Guest'; // The built-in person; sessions saved without a user count as Guest
@@ -42,6 +46,49 @@ function isoTimestamp(value, field, fallback) {
     return date.toISOString();
 }
 
+export function deckId(value, field = 'deckId') {
+    if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(value)) {
+        throw new ValidationError(`${field} must be 1 to 64 letters, digits, - or _`);
+    }
+    return value;
+}
+
+function deckSide(side, field) {
+    if (!side || typeof side !== 'object' || Array.isArray(side)) throw new ValidationError(`${field} must be an object`);
+    return {
+        name: textField(side.name, `${field}.name`, { max: MAX_NAME_LENGTH }),
+        code: textField(side.code, `${field}.code`, { required: false, max: 35 })
+    };
+}
+
+export function validateDeck(body) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ValidationError('deck must be an object');
+    if (!DECK_TYPES.includes(body.type)) throw new ValidationError(`type must be one of ${DECK_TYPES.join(', ')}`);
+    return {
+        id: deckId(body.id, 'id'),
+        name: textField(body.name, 'name', { max: MAX_NAME_LENGTH }),
+        type: body.type,
+        front: deckSide(body.front, 'front'),
+        back: deckSide(body.back, 'back'),
+        createdAt: isoTimestamp(body.createdAt, 'createdAt', new Date().toISOString())
+    };
+}
+
+// Best effort, for /migrate: bad decks and repeated ids are skipped
+export function validateDecks(list) {
+    if (!Array.isArray(list)) throw new ValidationError('decks must be an array');
+    const decks = new Map();
+    for (const raw of list) {
+        try {
+            const deck = validateDeck(raw);
+            if (!decks.has(deck.id) && decks.size < MAX_DECKS) decks.set(deck.id, deck);
+        } catch (error) {
+            if (!(error instanceof ValidationError)) throw error;
+        }
+    }
+    return Array.from(decks.values());
+}
+
 // The browser app uses a millisecond timestamp as the card id; URL params arrive as strings
 export function cardClientId(value) {
     const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
@@ -57,8 +104,10 @@ export function validateCard(body) {
     }
     return {
         clientId: cardClientId(body.clientId ?? body.id),
-        bulgarian: textField(body.bulgarian, 'bulgarian'),
-        english: textField(body.english, 'english'),
+        // Older copies of the site call the two sides bulgarian and english
+        front: textField(body.front ?? body.bulgarian, 'front'),
+        back: textField(body.back ?? body.english, 'back'),
+        deckId: body.deckId === undefined || body.deckId === null ? DEFAULT_DECK_ID : deckId(body.deckId),
         category: textField(body.category, 'category', { required: false, max: MAX_CATEGORY_LENGTH }),
         createdAt: isoTimestamp(body.createdAt, 'createdAt', new Date().toISOString()),
         buried: body.buried === true
@@ -70,8 +119,9 @@ export function validateCardPatch(body) {
         throw new ValidationError('patch must be an object');
     }
     const fields = {};
-    if ('bulgarian' in body) fields.bulgarian = textField(body.bulgarian, 'bulgarian');
-    if ('english' in body) fields.english = textField(body.english, 'english');
+    if ('front' in body || 'bulgarian' in body) fields.front = textField(body.front ?? body.bulgarian, 'front');
+    if ('back' in body || 'english' in body) fields.back = textField(body.back ?? body.english, 'back');
+    if ('deckId' in body) fields.deckId = deckId(body.deckId);
     if ('category' in body) {
         fields.category = textField(body.category, 'category', { required: false, max: MAX_CATEGORY_LENGTH });
     }
@@ -80,7 +130,7 @@ export function validateCardPatch(body) {
         fields.buried = body.buried;
     }
     if (Object.keys(fields).length === 0) {
-        throw new ValidationError('patch must include at least one of bulgarian, english, category, buried');
+        throw new ValidationError('patch must include at least one of front, back, category, buried, deckId');
     }
     return fields;
 }
@@ -214,7 +264,8 @@ export function validateRename(body) {
 
 export function defaultPreferences() {
     return {
-        studyDirection: 'bg-en',
+        studyDirection: 'front-back',
+        deck: null, // the open deck
         activeCategories: null,
         shuffleEnabled: false,
         cardLimit: null,
@@ -231,11 +282,14 @@ export function validatePreferences(body) {
     const prefs = defaultPreferences();
 
     if (body.studyDirection !== undefined && body.studyDirection !== null) {
-        if (!STUDY_DIRECTIONS.includes(body.studyDirection)) {
+        const direction = OLD_DIRECTIONS[body.studyDirection] ?? body.studyDirection;
+        if (!STUDY_DIRECTIONS.includes(direction)) {
             throw new ValidationError(`studyDirection must be one of ${STUDY_DIRECTIONS.join(', ')}`);
         }
-        prefs.studyDirection = body.studyDirection;
+        prefs.studyDirection = direction;
     }
+
+    if (body.deck !== undefined && body.deck !== null) prefs.deck = deckId(body.deck, 'deck');
 
     if (body.activeCategories !== undefined && body.activeCategories !== null) {
         if (!Array.isArray(body.activeCategories) || body.activeCategories.length > 500) {

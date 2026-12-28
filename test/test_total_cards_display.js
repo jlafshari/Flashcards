@@ -99,16 +99,16 @@ console.log('Test 1: Total cards display with card limit');
 clearStorage();
 const app = new FlashcardApp();
 app.cards = [
-    { id: 1, bulgarian: 'а', english: 'a', category: '' },
-    { id: 2, bulgarian: 'б', english: 'b', category: '' },
-    { id: 3, bulgarian: 'в', english: 'c', category: '' },
-    { id: 4, bulgarian: 'г', english: 'd', category: '' },
-    { id: 5, bulgarian: 'д', english: 'e', category: '' },
-    { id: 6, bulgarian: 'е', english: 'f', category: '' },
-    { id: 7, bulgarian: 'ж', english: 'g', category: '' },
-    { id: 8, bulgarian: 'з', english: 'h', category: '' },
-    { id: 9, bulgarian: 'и', english: 'i', category: '' },
-    { id: 10, bulgarian: 'й', english: 'j', category: '' }
+    { id: 1, front: 'а', back: 'a', category: '' },
+    { id: 2, front: 'б', back: 'b', category: '' },
+    { id: 3, front: 'в', back: 'c', category: '' },
+    { id: 4, front: 'г', back: 'd', category: '' },
+    { id: 5, front: 'д', back: 'e', category: '' },
+    { id: 6, front: 'е', back: 'f', category: '' },
+    { id: 7, front: 'ж', back: 'g', category: '' },
+    { id: 8, front: 'з', back: 'h', category: '' },
+    { id: 9, front: 'и', back: 'i', category: '' },
+    { id: 10, front: 'й', back: 'j', category: '' }
 ];
 
 // Before session: should show 10 cards
@@ -133,12 +133,12 @@ console.log('Test 2: Total cards display with category filter and card limit');
 clearStorage();
 const app2 = new FlashcardApp();
 app2.cards = [
-    { id: 1, bulgarian: 'Здравей', english: 'Hello', category: 'Greetings' },
-    { id: 2, bulgarian: 'Довиждане', english: 'Goodbye', category: 'Greetings' },
-    { id: 3, bulgarian: 'Хляб', english: 'Bread', category: 'Food' },
-    { id: 4, bulgarian: 'Вода', english: 'Water', category: 'Food' },
-    { id: 5, bulgarian: 'Млеко', english: 'Milk', category: 'Food' },
-    { id: 6, bulgarian: 'Сирене', english: 'Cheese', category: 'Food' }
+    { id: 1, front: 'Здравей', back: 'Hello', category: 'Greetings' },
+    { id: 2, front: 'Довиждане', back: 'Goodbye', category: 'Greetings' },
+    { id: 3, front: 'Хляб', back: 'Bread', category: 'Food' },
+    { id: 4, front: 'Вода', back: 'Water', category: 'Food' },
+    { id: 5, front: 'Млеко', back: 'Milk', category: 'Food' },
+    { id: 6, front: 'Сирене', back: 'Cheese', category: 'Food' }
 ];
 
 // Filter by Food category (4 cards) and set limit to 2

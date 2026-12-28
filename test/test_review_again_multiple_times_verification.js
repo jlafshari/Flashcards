@@ -81,8 +81,8 @@ localStorage.clear();
 const app1 = new FlashcardApp();
 
 app1.cards = [
-    { id: 1, bulgarian: 'Card 1', english: 'One', category: 'Test' },
-    { id: 2, bulgarian: 'Card 2', english: 'Two', category: 'Test' }
+    { id: 1, front: 'Card 1', back: 'One', category: 'Test' },
+    { id: 2, front: 'Card 2', back: 'Two', category: 'Test' }
 ];
 
 app1.startSession();
@@ -151,9 +151,9 @@ function runTest2() {
     const app2 = new FlashcardApp();
     
     app2.cards = [
-        { id: 1, bulgarian: 'Card 1', english: 'One', category: 'Test' },
-        { id: 2, bulgarian: 'Card 2', english: 'Two', category: 'Test' },
-        { id: 3, bulgarian: 'Card 3', english: 'Three', category: 'Test' }
+        { id: 1, front: 'Card 1', back: 'One', category: 'Test' },
+        { id: 2, front: 'Card 2', back: 'Two', category: 'Test' },
+        { id: 3, front: 'Card 3', back: 'Three', category: 'Test' }
     ];
     
     app2.startSession();

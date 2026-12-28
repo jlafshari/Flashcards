@@ -65,8 +65,8 @@ const mockDOM = {
     'cards-list': new MockElement('cards-list'),
     'no-cards-message': new MockElement('no-cards-message'),
     'card-container': new MockElement('card-container'),
-    'direction-bg-en': new MockElement('direction-bg-en'),
-    'direction-en-bg': new MockElement('direction-en-bg'),
+    'direction-front-back': new MockElement('direction-front-back'),
+    'direction-back-front': new MockElement('direction-back-front'),
     'category-filter': new MockElement('category-filter'),
     'category-checkboxes': new MockElement('category-checkboxes'),
     'bulgarian-input': new MockElement('bulgarian-input'),
@@ -171,12 +171,12 @@ card5.id = 1005;
 app.cards[4].id = 1005;
 
 console.log('Initial state:');
-console.log('Cards:', app.cards.map(c => `${c.bulgarian}(${c.id})`).join(', '));
+console.log('Cards:', app.cards.map(c => `${c.front}(${c.id})`).join(', '));
 console.log('Current index:', app.currentCardIndex);
 console.log('Review queue:', app.reviewQueue);
 
 let filtered = app.getFilteredCards();
-console.log('Filtered cards:', filtered.map(c => `${c.bulgarian}(${c.id})`).join(', '));
+console.log('Filtered cards:', filtered.map(c => `${c.front}(${c.id})`).join(', '));
 console.log('');
 
 // Mock setTimeout to execute immediately
@@ -195,8 +195,8 @@ console.log('Current index:', app.currentCardIndex);
 console.log('Review queue:', app.reviewQueue);
 
 filtered = app.getFilteredCards();
-console.log('Filtered cards:', filtered.map(c => `${c.bulgarian}(${c.id})`).join(', '));
-console.log('Card at index 0:', filtered[0].bulgarian, `(ID: ${filtered[0].id}, expected: Two with ID 1002)`);
-console.log('Card at index 4:', filtered[4].bulgarian, `(ID: ${filtered[4].id}, expected: One with ID 1001)`);
+console.log('Filtered cards:', filtered.map(c => `${c.front}(${c.id})`).join(', '));
+console.log('Card at index 0:', filtered[0].front, `(ID: ${filtered[0].id}, expected: Two with ID 1002)`);
+console.log('Card at index 4:', filtered[4].front, `(ID: ${filtered[4].id}, expected: One with ID 1001)`);
 
 console.log('\n=== SUCCESS! Card One was moved to the end ===');

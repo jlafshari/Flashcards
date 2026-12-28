@@ -57,8 +57,8 @@ const mockDOM = {
     'cards-list': new MockElement('cards-list'),
     'no-cards-message': new MockElement('no-cards-message'),
     'card-container': new MockElement('card-container'),
-    'direction-bg-en': new MockElement('direction-bg-en'),
-    'direction-en-bg': new MockElement('direction-en-bg'),
+    'direction-front-back': new MockElement('direction-front-back'),
+    'direction-back-front': new MockElement('direction-back-front'),
     'category-filter': new MockElement('category-filter'),
     'category-checkboxes': new MockElement('category-checkboxes'),
     'bulgarian-input': new MockElement('bulgarian-input'),
@@ -146,16 +146,16 @@ const app = new FlashcardApp();
 // Add 5 cards with known IDs
 app.cards = [];
 for (let i = 1; i <= 5; i++) {
-    app.cards.push({ id: i, bulgarian: `Card${i}_BG`, english: `Card${i}_EN`, category: '' });
+    app.cards.push({ id: i, front: `Card${i}_BG`, back: `Card${i}_EN`, category: '' });
 }
 
-console.log('Initial cards:', app.cards.map(c => `${c.english}(${c.id})`).join(', '));
+console.log('Initial cards:', app.cards.map(c => `${c.back}(${c.id})`).join(', '));
 
 app.shuffleEnabled = false;
 app.startSession();
 
 console.log('\nAfter startSession:');
-console.log('Session cards:', app.sessionCards.map(c => `${c.english}(${c.id})`).join(', '));
+console.log('Session cards:', app.sessionCards.map(c => `${c.back}(${c.id})`).join(', '));
 console.log('In session:', app.inSession);
 console.log('Current index:', app.currentCardIndex);
 
@@ -165,13 +165,13 @@ console.log('\nAfter adding card 1 to review queue:');
 console.log('Review queue:', app.reviewQueue);
 
 const filtered = app.getFilteredCards();
-console.log('Filtered cards:', filtered.map(c => `${c.english}(${c.id})`).join(', '));
+console.log('Filtered cards:', filtered.map(c => `${c.back}(${c.id})`).join(', '));
 
 console.log('\nExpected order: Card2, Card3, Card4, Card5, Card1');
-console.log('Actual order:', filtered.map(c => c.english).join(', '));
+console.log('Actual order:', filtered.map(c => c.back).join(', '));
 
 if (filtered[0].id === 2) {
     console.log('\n✅ SUCCESS: Card reordering is working correctly!');
 } else {
-    console.log('\n❌ FAIL: Expected first card to be Card2 (id=2), got', filtered[0].english, `(id=${filtered[0].id})`);
+    console.log('\n❌ FAIL: Expected first card to be Card2 (id=2), got', filtered[0].back, `(id=${filtered[0].id})`);
 }

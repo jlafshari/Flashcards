@@ -1,6 +1,6 @@
 # Flashcards API
 
-A Cloudflare Worker that stores each signed-in user's cards, study sessions and preferences
+A Cloudflare Worker that stores each signed-in user's decks, cards, study sessions and preferences
 in MongoDB Atlas. Identity comes from Auth0; the Worker only verifies Auth0's access tokens.
 Everything runs on free tiers: Atlas M0 (512 MB), Workers Free (100k requests/day), Auth0 Free
 (25k monthly active users). The frontend stays on GitHub Pages.
@@ -34,21 +34,23 @@ JSON. The caller is identified by the token's `sub`; every query is scoped to it
 |---|---|---|---|
 | GET | `/health` | | `{ok: true}` (no auth) |
 | GET | `/me` | | `{sub, email, name, createdAt, migratedFromLocalAt}`; creates the user on first call |
-| GET | `/bootstrap` | | `{cards, studySessions, preferences, people}` for app start-up |
-| POST | `/cards` | `{clientId, bulgarian, english, category?, createdAt?, buried?}` | 201 card; 409 if `clientId` exists |
-| PATCH | `/cards/:clientId` | any of `bulgarian, english, category, buried` | card; 404 if not the caller's |
+| GET | `/bootstrap` | | `{cards, decks, studySessions, preferences, people}` for app start-up |
+| POST | `/cards` | `{clientId, front, back, deckId?, category?, createdAt?, buried?}` | 201 card; 409 if `clientId` exists |
+| PATCH | `/cards/:clientId` | any of `front, back, category, buried, deckId` | card; 404 if not the caller's |
 | DELETE | `/cards/:clientId` | | 204; 404 if not the caller's |
-| POST | `/cards/bulk` | `{cards: [...], replace?: boolean}` | `{added, cards}`; merge skips existing ids, replace swaps the deck |
+| POST | `/cards/bulk` | `{cards: [...], replace?: boolean, deckId?, allDecks?}` | `{added, cards}`; merge skips existing ids; replace swaps one deck's cards (`bulgarian` if not named), or every deck's with `allDecks` |
+| PUT | `/decks/:id` | `{name, type: "language"\|"math", front: {name, code?}, back: {name, code?}, createdAt?}` | the deck; creates or renames it |
+| DELETE | `/decks/:id` | | 204; deletes the deck and its cards; 404 if there is nothing to delete |
 | POST | `/sessions` | `{clientId, user?, date: "YYYY-MM-DD", startedAt?, seconds, cards?}` | 201 session; same `clientId` is stored once; no `user` means Guest |
 | PUT | `/people` | `{people: ["Maria", ...]}` | `{people}`; replaces the account's list (Guest is built in, so it is never listed) |
 | POST | `/people/rename` | `{from, to}` | `{people}`; renames in the list and on that person's sessions in one step; 404 unknown person, 409 name taken, 400 for Guest |
-| PUT | `/preferences` | `{studyDirection?, activeCategories?, shuffleEnabled?, cardLimit?, statsRangeDays?}` | the stored preferences, defaults filled in |
-| POST | `/migrate` | `{cards?, studySessions?, people?, preferences?}` from localStorage | `{cards, studySessions, preferences, people, imported}`; idempotent |
+| PUT | `/preferences` | `{studyDirection?, deck?, activeCategories?, shuffleEnabled?, cardLimit?, statsRangeDays?}` | the stored preferences, defaults filled in |
+| POST | `/migrate` | `{cards?, decks?, studySessions?, people?, preferences?}` from localStorage | `{cards, decks, studySessions, preferences, people, imported}`; idempotent |
 
 Shapes match the browser app: a card's `clientId` is the app's numeric `id`, a session's
 `clientId` is its string `id`. `id` is accepted as an alias on input. Bodies over 1 MB are
-refused (413); bulk lists are capped at 10,000 entries; Bulgarian and
-English text at 500 characters, categories and names at 100.
+refused (413); bulk lists are capped at 10,000 entries; card
+text at 500 characters, categories and names at 100.
 Validation failures are `400 {error}`.
 
 People: one account holds several family members. Each session records who studied in `user`
@@ -57,6 +59,13 @@ non-empty, at most 100 characters and unique ignoring case; the list holds at mo
 someone is a `PUT /people` without them: their sessions keep their name and still count towards
 Everyone. The list lives in the `people` collection, one document per account; `/people/rename`
 updates it and the sessions in a single transaction.
+
+Decks: every card belongs to one. Cards saved before decks existed belong to the deck with the id
+`bulgarian`, which `/bootstrap` lists for as long as it has cards. `/bootstrap` and `/migrate`
+also rename those cards' old `bulgarian`/`english` fields to `front`/`back` in the database.
+So that an older copy of the site keeps working, requests may still use `bulgarian`/`english`
+(and `bg-en`/`en-bg` as the study direction), and cards are returned with both sets of names.
+Once the old fields are renamed, rolling the API back would show those cards blank.
 
 Sessions older than 365 days are pruned on `/bootstrap`, matching the app's retention.
 
