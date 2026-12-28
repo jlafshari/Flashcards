@@ -23,7 +23,7 @@ function importCsv(app, text, replace = false) {
 }
 
 function cardFields(app) {
-    return app.cards.map(c => [c.english, c.bulgarian, c.category]);
+    return app.cards.map(c => [c.back, c.front, c.category]);
 }
 
 // --- parseCSV ---

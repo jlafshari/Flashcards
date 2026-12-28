@@ -3,6 +3,7 @@
 // by another, so a module-level client would fail with "Cannot perform I/O on behalf of a
 // different request". (A Durable Object could hold a persistent connection later.)
 import { MongoClient } from 'mongodb';
+import { DEFAULT_DECK_ID } from './validate.js';
 
 export class DuplicateError extends Error {
     constructor(message) {
@@ -13,6 +14,7 @@ export class DuplicateError extends Error {
 
 const COLLECTIONS = {
     cards: 'cards',
+    decks: 'decks',
     sessions: 'studySessions',
     preferences: 'preferences',
     people: 'people',
@@ -159,12 +161,17 @@ export async function openRepo(uri, dbName = 'flashcards', { ensureIndexes = tru
 function toCard(doc) {
     return {
         clientId: doc.clientId,
-        bulgarian: doc.bulgarian,
-        english: doc.english,
+        front: doc.front ?? doc.bulgarian,
+        back: doc.back ?? doc.english,
+        deckId: doc.deckId || DEFAULT_DECK_ID,
         category: doc.category || '',
         createdAt: doc.createdAt,
         buried: doc.buried === true
     };
+}
+
+function toDeck({ id, name, type, front, back, createdAt }) {
+    return { id, name, type, front, back, createdAt };
 }
 
 function toSession(doc) {
@@ -199,11 +206,18 @@ function isDuplicateKey(error) {
     return error && (error.code === 11000 || (error.writeErrors || []).some(e => e.code === 11000));
 }
 
+// Cards not yet migrated have no deckId and count as the default deck's
+function deckFilter(userId, deckId) {
+    if (deckId === null) return { userId };
+    return { userId, deckId: deckId === DEFAULT_DECK_ID ? { $in: [deckId, null] } : deckId };
+}
+
 export class MongoRepo {
     constructor(client, db) {
         this.client = client;
         this.db = db;
         this.cards = db.collection(COLLECTIONS.cards);
+        this.decks = db.collection(COLLECTIONS.decks);
         this.sessions = db.collection(COLLECTIONS.sessions);
         this.preferences = db.collection(COLLECTIONS.preferences);
         this.people = db.collection(COLLECTIONS.people);
@@ -218,6 +232,7 @@ export class MongoRepo {
         await Promise.all([
             this.cards.createIndex({ userId: 1, clientId: 1 }, { unique: true }),
             this.cards.createIndex({ userId: 1, createdAt: 1 }),
+            this.decks.createIndex({ userId: 1, id: 1 }, { unique: true }),
             this.sessions.createIndex({ userId: 1, clientId: 1 }, { unique: true }),
             this.sessions.createIndex({ userId: 1, date: 1 })
         ]);
@@ -264,6 +279,7 @@ export class MongoRepo {
     }
 
     async updateCard(userId, clientId, fields) {
+        await this.migrateCards(userId); // so an old card never ends up with both sets of names
         const doc = await this.cards.findOneAndUpdate(
             { userId, clientId },
             { $set: fields },
@@ -277,12 +293,13 @@ export class MongoRepo {
         return result.deletedCount === 1;
     }
 
-    // Replace the whole deck atomically (Atlas M0 is a replica set, so transactions work)
-    async replaceCards(userId, cards) {
+    // Replace the cards of one deck, or of every deck when deckId is null, atomically (Atlas M0
+    // is a replica set, so transactions work)
+    async replaceCards(userId, cards, deckId = null) {
         const session = this.client.startSession();
         try {
             await session.withTransaction(async () => {
-                await this.cards.deleteMany({ userId }, { session });
+                await this.cards.deleteMany(deckFilter(userId, deckId), { session });
                 if (cards.length > 0) {
                     await this.cards.insertMany(cards.map(card => ({ userId, ...card })), { session, ordered: false });
                 }
@@ -291,6 +308,49 @@ export class MongoRepo {
             await session.endSession();
         }
         return cards.length;
+    }
+
+    // Renames bulgarian/english to front/back and puts deckless cards in the default deck
+    async migrateCards(userId) {
+        const result = await this.cards.updateMany(
+            { userId, $or: [{ front: { $exists: false } }, { deckId: { $exists: false } }] },
+            [
+                { $set: {
+                    front: { $ifNull: ['$front', '$bulgarian'] },
+                    back: { $ifNull: ['$back', '$english'] },
+                    deckId: { $ifNull: ['$deckId', DEFAULT_DECK_ID] }
+                } },
+                { $unset: ['bulgarian', 'english'] }
+            ]
+        );
+        return result.modifiedCount;
+    }
+
+    // Decks
+    async listDecks(userId) {
+        const docs = await this.decks.find({ userId }).sort({ createdAt: 1, id: 1 }).toArray();
+        return docs.map(toDeck);
+    }
+
+    async saveDeck(userId, deck) {
+        await this.decks.replaceOne({ userId, id: deck.id }, { userId, ...deck }, { upsert: true });
+        return deck;
+    }
+
+    // The deck and its cards go together
+    async deleteDeck(userId, deckId) {
+        const session = this.client.startSession();
+        let deleted = 0;
+        try {
+            await session.withTransaction(async () => {
+                const decks = await this.decks.deleteOne({ userId, id: deckId }, { session });
+                const cards = await this.cards.deleteMany(deckFilter(userId, deckId), { session });
+                deleted = decks.deletedCount + cards.deletedCount;
+            });
+        } finally {
+            await session.endSession();
+        }
+        return deleted > 0;
     }
 
     // Insert cards whose clientId the user does not already have; returns how many were added

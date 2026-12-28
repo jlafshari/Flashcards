@@ -21,7 +21,7 @@ function setFormInputs(bulgarian, english) {
 }
 
 function visible(app) {
-    return app.getVisibleCards().map(card => card.english);
+    return app.getVisibleCards().map(card => card.back);
 }
 
 // A storage that records what would be sent to the API
@@ -79,7 +79,7 @@ test('the My cards topic does not change the topics picked for studying', () => 
 test('the topic filter goes back to All when its last card is deleted', () => {
     const app = deck();
     app.cardsTopic = 'Basic Phrases';
-    app.deleteCard(app.cards.find(c => c.english === 'Thank you').id);
+    app.deleteCard(app.cards.find(c => c.back === 'Thank you').id);
     assertEquals(app.cardsTopic, null);
 });
 
@@ -100,7 +100,7 @@ test('Save card adds the card with the picked topic and closes the panel', () =>
     setFormInputs(' Довиждане ', ' Goodbye ');
     app.saveCardForm(false);
     const card = app.cards[app.cards.length - 1];
-    assertEquals([card.bulgarian, card.english, card.category], ['Довиждане', 'Goodbye', 'Greetings']);
+    assertEquals([card.front, card.back, card.category], ['Довиждане', 'Goodbye', 'Greetings']);
     assertEquals(app.cardFormOpen, false);
     assertEquals(mockDOM['bulgarian-input'].value, '', 'the form is cleared');
     assertEquals(toasts, ['Card added']);
@@ -179,15 +179,15 @@ test('an empty new topic name is not accepted as a topic', () => {
 
 test('editing a card that has no topic needs one before it saves', () => {
     const app = deck();
-    const card = app.cards.find(c => c.english === 'How are you?');
+    const card = app.cards.find(c => c.back === 'How are you?');
     app.startEditCard(card.id);
     setFormInputs('Как си?', 'How are you doing?');
     app.saveCardForm();
-    assertEquals(card.english, 'How are you?', 'unchanged until a topic is picked');
+    assertEquals(card.back, 'How are you?', 'unchanged until a topic is picked');
     assertEquals(app.editingCardId, card.id, 'still editing');
     app.formTopic = 'Questions';
     app.saveCardForm();
-    assertEquals([card.english, card.category], ['How are you doing?', 'Questions']);
+    assertEquals([card.back, card.category], ['How are you doing?', 'Questions']);
 });
 
 test('with no topics yet the form opens the new topic field', () => {
@@ -210,7 +210,7 @@ test('editing a card fills the form, and Save changes updates it without adding 
     app.formTopic = 'Basic Phrases';
     setFormInputs('Здрасти', 'Hi');
     app.saveCardForm();
-    assertEquals([card.bulgarian, card.english, card.category], ['Здрасти', 'Hi', 'Basic Phrases']);
+    assertEquals([card.front, card.back, card.category], ['Здрасти', 'Hi', 'Basic Phrases']);
     assertEquals(app.cards.length, 4);
     assertEquals(app.editingCardId, null);
     assertEquals(toasts, ['Card updated']);
@@ -222,7 +222,7 @@ test('cancelling an edit leaves the card unchanged', () => {
     app.startEditCard(card.id);
     setFormInputs('x', 'y');
     app.cancelEdit();
-    assertEquals(card.english, 'Hello');
+    assertEquals(card.back, 'Hello');
     assertEquals(app.editingCardId, null);
     assertEquals(mockDOM['bulgarian-input'].value, '');
 });

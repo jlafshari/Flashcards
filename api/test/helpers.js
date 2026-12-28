@@ -46,6 +46,7 @@ export async function finish() {
 export class FakeRepo {
     constructor() {
         this.cards = [];       // { userId, ...card }
+        this.decks = [];       // { userId, ...deck }
         this.sessions = [];    // { userId, ...session }
         this.preferences = new Map();
         this.people = new Map();
@@ -78,7 +79,9 @@ export class FakeRepo {
         return this.cards
             .filter(c => c.userId === userId)
             .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.clientId - b.clientId)
-            .map(({ userId: _u, ...card }) => ({ ...card }));
+            .map(({ userId: _u, bulgarian, english, ...card }) => ({
+                ...card, front: card.front ?? bulgarian, back: card.back ?? english, deckId: card.deckId || 'bulgarian'
+            }));
     }
 
     async createCard(userId, card) {
@@ -90,6 +93,7 @@ export class FakeRepo {
     }
 
     async updateCard(userId, clientId, fields) {
+        await this.migrateCards(userId);
         const card = this.cards.find(c => c.userId === userId && c.clientId === clientId);
         if (!card) return null;
         Object.assign(card, fields);
@@ -103,8 +107,42 @@ export class FakeRepo {
         return this.cards.length < before;
     }
 
-    async replaceCards(userId, cards) {
-        this.cards = this.cards.filter(c => c.userId !== userId);
+    async migrateCards(userId) {
+        let changed = 0;
+        for (const card of this.cards) {
+            if (card.userId !== userId || (card.front !== undefined && card.deckId !== undefined)) continue;
+            card.front = card.front ?? card.bulgarian;
+            card.back = card.back ?? card.english;
+            card.deckId = card.deckId ?? 'bulgarian';
+            delete card.bulgarian;
+            delete card.english;
+            changed++;
+        }
+        return changed;
+    }
+
+    async listDecks(userId) {
+        return this.decks
+            .filter(d => d.userId === userId)
+            .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+            .map(({ userId: _u, ...deck }) => ({ ...deck }));
+    }
+
+    async saveDeck(userId, deck) {
+        this.decks = this.decks.filter(d => !(d.userId === userId && d.id === deck.id));
+        this.decks.push({ userId, ...deck });
+        return deck;
+    }
+
+    async deleteDeck(userId, deckId) {
+        const before = this.cards.length + this.decks.length;
+        this.decks = this.decks.filter(d => !(d.userId === userId && d.id === deckId));
+        this.cards = this.cards.filter(c => !(c.userId === userId && (c.deckId || 'bulgarian') === deckId));
+        return this.cards.length + this.decks.length < before;
+    }
+
+    async replaceCards(userId, cards, deckId = null) {
+        this.cards = this.cards.filter(c => c.userId !== userId || (deckId !== null && (c.deckId || 'bulgarian') !== deckId));
         this.cards.push(...cards.map(card => ({ userId, ...card })));
         return cards.length;
     }

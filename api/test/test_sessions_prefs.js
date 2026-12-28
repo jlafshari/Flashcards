@@ -84,7 +84,7 @@ await test('GET /bootstrap prunes sessions older than 365 days', async () => {
 await test('PUT /preferences stores a complete document with defaults filled in', async () => {
     const res = await request('PUT', '/preferences', { token: 'alice', body: { studyDirection: 'en-bg', activeCategories: [' Food ', 'Verbs'] } });
     assertEquals(res.status, 200);
-    assertEquals(res.json, { studyDirection: 'en-bg', activeCategories: ['Food', 'Verbs'], shuffleEnabled: false, cardLimit: null, statsRangeDays: 7 });
+    assertEquals(res.json, { studyDirection: 'back-front', deck: null, activeCategories: ['Food', 'Verbs'], shuffleEnabled: false, cardLimit: null, statsRangeDays: 7 });
     const boot = await request('GET', '/bootstrap', { token: 'alice' });
     assertEquals(boot.json.preferences, res.json);
 });

@@ -7,7 +7,8 @@ import { bearerAuth } from './auth.js';
 import { DuplicateError } from './db.js';
 import {
     ValidationError, MAX_BODY_BYTES, cardClientId, validateCard, validateCardPatch, validateCards,
-    validateSession, validateSessions, validatePreferences, validatePeople, validateRename, MAX_PEOPLE, defaultPreferences, shiftDateKey
+    validateSession, validateSessions, validatePreferences,
+    deckId, validateDeck, validateDecks, DEFAULT_DECK_ID, MAX_DECKS, validatePeople, validateRename, MAX_PEOPLE, defaultPreferences, shiftDateKey
 } from './validate.js';
 
 export const STUDY_HISTORY_DAYS = 365;
@@ -28,14 +29,39 @@ function executionContext(c) {
     }
 }
 
+// The deck that cards saved before decks existed belong to
+function defaultDeck() {
+    return {
+        id: DEFAULT_DECK_ID, name: 'Bulgarian', type: 'language',
+        front: { name: 'Bulgarian', code: 'bg-BG' }, back: { name: 'English', code: 'en-US' },
+        createdAt: '2026-01-01T00:00:00.000Z'
+    };
+}
+
+// Cards go out under both the new and the old side names, so older copies of the site keep working
+function toWire(card) {
+    return { ...card, bulgarian: card.front, english: card.back };
+}
+
+// The account's decks, with the default one for as long as it has cards but was never saved
+async function listDecks(repo, userId, cards) {
+    const decks = await repo.listDecks(userId);
+    if (!decks.some(deck => deck.id === DEFAULT_DECK_ID) && cards.some(card => card.deckId === DEFAULT_DECK_ID)) {
+        decks.unshift(defaultDeck());
+    }
+    return decks;
+}
+
 async function loadState(repo, userId, now) {
+    await repo.migrateCards(userId);
     const [cards, studySessions, preferences, people] = await Promise.all([
         repo.listCards(userId),
         repo.listSessions(userId, shiftDateKey(now, -STUDY_HISTORY_DAYS)),
         repo.getPreferences(userId),
         repo.getPeople(userId)
     ]);
-    return { cards, studySessions, preferences: preferences ?? defaultPreferences(), people: people ?? [] };
+    const decks = await listDecks(repo, userId, cards);
+    return { cards: cards.map(toWire), decks, studySessions, preferences: preferences ?? defaultPreferences(), people: people ?? [] };
 }
 
 /**
@@ -111,7 +137,7 @@ export function createApp({ verifyToken, openRepo, allowedOrigins = [], fetchUse
     app.post('/cards', async c => {
         const card = validateCard(await readJson(c));
         const stored = await c.get('repo').createCard(c.get('userId'), card);
-        return c.json(stored, 201);
+        return c.json(toWire(stored), 201);
     });
 
     app.post('/cards/bulk', async c => {
@@ -122,11 +148,14 @@ export function createApp({ verifyToken, openRepo, allowedOrigins = [], fetchUse
         const userId = c.get('userId');
         let added;
         if (body.replace === true) {
-            added = await repo.replaceCards(userId, cards);
+            // One deck, or every deck with allDecks. A request naming neither comes from an older
+            // copy of the site, which only knows the default deck.
+            const only = body.allDecks === true ? null : deckId(body.deckId ?? DEFAULT_DECK_ID);
+            added = await repo.replaceCards(userId, cards, only);
         } else {
             added = await repo.addCards(userId, cards);
         }
-        return c.json({ added, cards: await repo.listCards(userId) });
+        return c.json({ added, cards: (await repo.listCards(userId)).map(toWire) });
     });
 
     app.patch('/cards/:clientId', async c => {
@@ -134,13 +163,35 @@ export function createApp({ verifyToken, openRepo, allowedOrigins = [], fetchUse
         const fields = validateCardPatch(await readJson(c));
         const card = await c.get('repo').updateCard(c.get('userId'), clientId, fields);
         if (!card) return c.json({ error: 'Card not found' }, 404);
-        return c.json(card);
+        return c.json(toWire(card));
     });
 
     app.delete('/cards/:clientId', async c => {
         const clientId = cardClientId(c.req.param('clientId'));
         const deleted = await c.get('repo').deleteCard(c.get('userId'), clientId);
         if (!deleted) return c.json({ error: 'Card not found' }, 404);
+        return c.body(null, 204);
+    });
+
+    // Creates or renames one deck
+    app.put('/decks/:id', async c => {
+        const body = await readJson(c);
+        const deck = validateDeck({ ...body, id: c.req.param('id') });
+        const repo = c.get('repo');
+        const userId = c.get('userId');
+        const decks = await repo.listDecks(userId);
+        if (decks.length >= MAX_DECKS && !decks.some(existing => existing.id === deck.id)) {
+            throw new ValidationError(`An account can have at most ${MAX_DECKS} decks`);
+        }
+        await repo.saveDeck(userId, deck);
+        return c.json(deck);
+    });
+
+    // Deletes a deck and every card in it
+    app.delete('/decks/:id', async c => {
+        const id = deckId(c.req.param('id'), 'id');
+        const deleted = await c.get('repo').deleteDeck(c.get('userId'), id);
+        if (!deleted) return c.json({ error: 'Deck not found' }, 404);
         return c.body(null, 204);
     });
 
@@ -193,6 +244,13 @@ export function createApp({ verifyToken, openRepo, allowedOrigins = [], fetchUse
         const { cards, skipped: skippedCards } = validateCards(body.cards ?? [], { strict: false });
         const { sessions, skipped: skippedSessions } = validateSessions(body.studySessions ?? [], { strict: false });
 
+        await repo.migrateCards(userId);
+        const existingDecks = new Set((await repo.listDecks(userId)).map(deck => deck.id));
+        const newDecks = validateDecks(body.decks ?? [])
+            .filter(deck => !existingDecks.has(deck.id))
+            .slice(0, Math.max(0, MAX_DECKS - existingDecks.size));
+        for (const deck of newDecks) await repo.saveDeck(userId, deck);
+
         const addedCards = await repo.addCards(userId, cards);
         const addedSessions = await repo.addSessions(userId, sessions);
 
@@ -227,6 +285,7 @@ export function createApp({ verifyToken, openRepo, allowedOrigins = [], fetchUse
             ...state,
             imported: {
                 cards: addedCards,
+                decks: newDecks.length,
                 studySessions: addedSessions,
                 people: addedPeople,
                 preferencesApplied,

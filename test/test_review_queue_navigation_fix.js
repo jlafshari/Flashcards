@@ -86,8 +86,8 @@ const mockDOM = {
     'cards-list': new MockElement('cards-list'),
     'no-cards-message': new MockElement('no-cards-message'),
     'card-container': new MockElement('card-container'),
-    'direction-bg-en': new MockElement('direction-bg-en'),
-    'direction-en-bg': new MockElement('direction-en-bg'),
+    'direction-front-back': new MockElement('direction-front-back'),
+    'direction-back-front': new MockElement('direction-back-front'),
     'category-filter': new MockElement('category-filter'),
     'category-checkboxes': new MockElement('category-checkboxes'),
     'bulgarian-input': new MockElement('bulgarian-input'),
@@ -180,11 +180,11 @@ test('nextCard() uses getFilteredCards() during session', () => {
     
     // Add 5 cards
     app.cards = [
-        { id: 1, bulgarian: 'Card1_BG', english: 'Card1_EN', category: '' },
-        { id: 2, bulgarian: 'Card2_BG', english: 'Card2_EN', category: '' },
-        { id: 3, bulgarian: 'Card3_BG', english: 'Card3_EN', category: '' },
-        { id: 4, bulgarian: 'Card4_BG', english: 'Card4_EN', category: '' },
-        { id: 5, bulgarian: 'Card5_BG', english: 'Card5_EN', category: '' }
+        { id: 1, front: 'Card1_BG', back: 'Card1_EN', category: '' },
+        { id: 2, front: 'Card2_BG', back: 'Card2_EN', category: '' },
+        { id: 3, front: 'Card3_BG', back: 'Card3_EN', category: '' },
+        { id: 4, front: 'Card4_BG', back: 'Card4_EN', category: '' },
+        { id: 5, front: 'Card5_BG', back: 'Card5_EN', category: '' }
     ];
     
     app.shuffleEnabled = false;
@@ -217,7 +217,7 @@ test('Navigation works correctly with card limit and review queue', () => {
     // Clear and add 10 cards
     app.cards = [];
     for (let i = 1; i <= 10; i++) {
-        app.cards.push({ id: i, bulgarian: `Card${i}_BG`, english: `Card${i}_EN`, category: '' });
+        app.cards.push({ id: i, front: `Card${i}_BG`, back: `Card${i}_EN`, category: '' });
     }
     
     // Set card limit to 5 and start session
@@ -277,7 +277,7 @@ test('Multiple queued cards maintain order during navigation', () => {
     // Clear and add 5 cards
     app.cards = [];
     for (let i = 1; i <= 5; i++) {
-        app.cards.push({ id: i, bulgarian: `Card${i}_BG`, english: `Card${i}_EN`, category: '' });
+        app.cards.push({ id: i, front: `Card${i}_BG`, back: `Card${i}_EN`, category: '' });
     }
     
     app.shuffleEnabled = false;
@@ -318,7 +318,7 @@ test('All original session cards remain accessible after marking for review', ()
     // Clear and add 10 cards, limit to 5
     app.cards = [];
     for (let i = 1; i <= 10; i++) {
-        app.cards.push({ id: i, bulgarian: `Card${i}_BG`, english: `Card${i}_EN`, category: '' });
+        app.cards.push({ id: i, front: `Card${i}_BG`, back: `Card${i}_EN`, category: '' });
     }
     
     app.cardLimit = 5;
@@ -358,7 +358,7 @@ test('Navigation bounds check prevents going out of range', () => {
     // Clear and add 3 cards
     app.cards = [];
     for (let i = 1; i <= 3; i++) {
-        app.cards.push({ id: i, bulgarian: `Card${i}_BG`, english: `Card${i}_EN`, category: '' });
+        app.cards.push({ id: i, front: `Card${i}_BG`, back: `Card${i}_EN`, category: '' });
     }
     
     app.shuffleEnabled = false;

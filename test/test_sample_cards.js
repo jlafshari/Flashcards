@@ -112,8 +112,8 @@ test('Sample cards should have correct structure', () => {
     const app = new FlashcardApp();
     const card = app.cards[0];
     assert(card.id, 'Card should have an id');
-    assert(card.bulgarian, 'Card should have bulgarian text');
-    assert(card.english, 'Card should have english text');
+    assert(card.front, 'Card should have bulgarian text');
+    assert(card.back, 'Card should have english text');
     assert(card.category, 'Card should have a category');
     assert(card.createdAt, 'Card should have createdAt timestamp');
 });
@@ -168,8 +168,8 @@ test('Should not reinitialize cards if localStorage already has data', () => {
     const existingCards = JSON.stringify([
         {
             id: 1,
-            bulgarian: 'Тест',
-            english: 'Test',
+            front: 'Тест',
+            back: 'Test',
             category: 'Testing',
             createdAt: new Date().toISOString()
         }
@@ -179,14 +179,14 @@ test('Should not reinitialize cards if localStorage already has data', () => {
     const app = new FlashcardApp();
     
     assert(app.cards.length === 1, `Expected 1 card, got ${app.cards.length}`);
-    assert(app.cards[0].bulgarian === 'Тест', 'Should preserve existing card data');
+    assert(app.cards[0].front === 'Тест', 'Should preserve existing card data');
 });
 
 // Test 7: Specific cards present
 test('Should include specific expected sample cards', () => {
     localStorage.clear();
     const app = new FlashcardApp();
-    const bulgarians = app.cards.map(c => c.bulgarian);
+    const bulgarians = app.cards.map(c => c.front);
     assert(bulgarians.includes('Здравей'), 'Should have Hello card');
     assert(bulgarians.includes('Благодаря'), 'Should have Thank you card');
     assert(bulgarians.includes('Да'), 'Should have Yes card');

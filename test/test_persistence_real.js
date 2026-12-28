@@ -31,7 +31,7 @@ test('added cards are restored after reload', () => {
     const card = app.addCard('  Здравей ', ' Hello  ', ' Greetings ');
     const restored = reload();
     assertEquals(restored.cards, [card]);
-    assertEquals(restored.cards[0].english, 'Hello', 'text should be trimmed');
+    assertEquals(restored.cards[0].back, 'Hello', 'text should be trimmed');
 });
 
 test('edit, bury, and delete are restored after reload', () => {
@@ -44,12 +44,12 @@ test('edit, bury, and delete are restored after reload', () => {
     app.deleteCard(c.id);
 
     const restored = reload();
-    assertEquals(restored.cards.map(x => [x.bulgarian, x.english, x.category, x.buried]),
+    assertEquals(restored.cards.map(x => [x.front, x.back, x.category, x.buried]),
         [['ново', 'new', 'Cat', false], ['б', 'b', '', true]]);
 });
 
 test('cards saved without a buried flag load as not buried', () => {
-    const legacy = [{ id: 1, bulgarian: 'а', english: 'a', category: '', createdAt: '2024-01-01T00:00:00.000Z' }];
+    const legacy = [{ id: 1, front: 'а', back: 'a', category: '', createdAt: '2024-01-01T00:00:00.000Z' }];
     const app = createApp(legacy);
     assertEquals(app.cards[0].buried, false);
 });
@@ -80,7 +80,7 @@ test('a corrupt deck does not break adding cards afterward', () => {
 
 test('new card ids stay above saved ids after reload', () => {
     const future = Date.now() + 100000;
-    const app = createApp([{ id: future, bulgarian: 'а', english: 'a', category: '', buried: false }]);
+    const app = createApp([{ id: future, front: 'а', back: 'a', category: '', buried: false }]);
     const card = app.addCard('б', 'b');
     assert(card.id > future, 'new id should be above the highest saved id');
 });
@@ -89,8 +89,8 @@ test('new card ids stay above saved ids after reload', () => {
 
 test('study direction is restored', () => {
     const app = createApp();
-    app.setDirection('en-bg');
-    assertEquals(reload().direction, 'en-bg');
+    app.setDirection('back-front');
+    assertEquals(reload().direction, 'back-front');
 });
 
 test('active categories are restored', () => {

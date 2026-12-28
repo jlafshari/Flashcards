@@ -57,8 +57,8 @@ const mockDOM = {
     'cards-list': new MockElement('cards-list'),
     'no-cards-message': new MockElement('no-cards-message'),
     'card-container': new MockElement('card-container'),
-    'direction-bg-en': new MockElement('direction-bg-en'),
-    'direction-en-bg': new MockElement('direction-en-bg'),
+    'direction-front-back': new MockElement('direction-front-back'),
+    'direction-back-front': new MockElement('direction-back-front'),
     'category-filter': new MockElement('category-filter'),
     'category-checkboxes': new MockElement('category-checkboxes'),
     'bulgarian-input': new MockElement('bulgarian-input'),
@@ -146,10 +146,10 @@ const app = new FlashcardApp();
 // Add 10 cards
 app.cards = [];
 for (let i = 1; i <= 10; i++) {
-    app.cards.push({ id: i, bulgarian: `Card${i}_BG`, english: `Card${i}_EN`, category: '' });
+    app.cards.push({ id: i, front: `Card${i}_BG`, back: `Card${i}_EN`, category: '' });
 }
 
-console.log('Initial cards:', app.cards.map(c => `${c.english}(${c.id})`).join(', '));
+console.log('Initial cards:', app.cards.map(c => `${c.back}(${c.id})`).join(', '));
 console.log('Total cards:', app.cards.length);
 
 // Set card limit to 5
@@ -165,7 +165,7 @@ app.startSession();
 console.log('\nAfter startSession:');
 console.log('In session:', app.inSession);
 console.log('Session cards count:', app.sessionCards.length);
-console.log('Session cards:', app.sessionCards.map(c => `${c.english}(${c.id})`).join(', '));
+console.log('Session cards:', app.sessionCards.map(c => `${c.back}(${c.id})`).join(', '));
 
 // Mark card 1 for review
 app.reviewQueue.push(1);
@@ -174,7 +174,7 @@ console.log('Review queue:', app.reviewQueue);
 
 const filtered = app.getFilteredCards();
 console.log('Filtered cards count:', filtered.length);
-console.log('Filtered cards:', filtered.map(c => `${c.english}(${c.id})`).join(', '));
+console.log('Filtered cards:', filtered.map(c => `${c.back}(${c.id})`).join(', '));
 
 if (app.sessionCards.length === 5) {
     console.log('\n✅ Card limit is working: session has exactly 5 cards');
@@ -185,5 +185,5 @@ if (app.sessionCards.length === 5) {
 if (filtered[0].id === 2) {
     console.log('✅ Reordering is working: first card is Card2');
 } else {
-    console.log('❌ Reordering not working: expected Card2, got', filtered[0].english);
+    console.log('❌ Reordering not working: expected Card2, got', filtered[0].back);
 }

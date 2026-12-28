@@ -83,7 +83,7 @@ const elementIds = [
     'easy-btn', 'review-btn', 'bury-btn', 'card-front-text', 'card-back-text',
     'card-front-lang', 'card-back-lang', 'card-position', 'total-cards',
     'reviewed-today', 'card-count', 'cards-list', 'no-cards-message',
-    'card-container', 'direction-bg-en', 'direction-en-bg', 'category-filter',
+    'card-container', 'direction-front-back', 'direction-back-front', 'category-filter',
     'category-checkboxes', 'bulgarian-input', 'english-input', 'category-input',
     'add-card-btn', 'export-btn', 'import-merge-btn', 'import-replace-btn',
     'import-file-input', 'study-options', 'session-timer', 'pause-btn', 'end-session-btn',

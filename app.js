@@ -16,6 +16,40 @@ const RETRY_BASE_MS = 5000;
 const RETRY_MAX_MS = 60000;
 const TOAST_MS = 5000;                  // How long a message such as "Card deleted · Undo" stays up
 
+// Cards saved before decks existed belong to this deck
+const DEFAULT_DECK_ID = 'bulgarian';
+
+function defaultDeck() {
+    return {
+        id: DEFAULT_DECK_ID, name: 'Bulgarian', type: 'language',
+        front: { name: 'Bulgarian', code: 'bg-BG' }, back: { name: 'English', code: 'en-US' },
+        createdAt: '2026-01-01T00:00:00.000Z'
+    };
+}
+
+// The two sides of a card used to be called bulgarian and english
+function normalizeCard(card) {
+    const { bulgarian, english, ...rest } = card;
+    return { ...rest, front: card.front ?? bulgarian ?? '', back: card.back ?? english ?? '', deckId: card.deckId || DEFAULT_DECK_ID };
+}
+
+// Sends both sets of side names, so a change is accepted whichever version of the API is running
+function withOldNames(fields) {
+    const sent = { ...fields };
+    const front = fields.front ?? fields.bulgarian;
+    const back = fields.back ?? fields.english;
+    if (front !== undefined) sent.front = sent.bulgarian = front;
+    if (back !== undefined) sent.back = sent.english = back;
+    return sent;
+}
+
+// The study direction was saved as bg-en / en-bg before decks existed
+function normalizeDirection(direction) {
+    if (direction === 'bg-en' || direction === 'front-back') return 'front-back';
+    if (direction === 'en-bg' || direction === 'back-front') return 'back-front';
+    return null;
+}
+
 // Everything the app persists goes through one of these. The local adapter is today's
 // behaviour: whole arrays rewritten into browser storage. An optional key prefix keeps a
 // signed-in account's cached copy apart from the signed-out ("Guest") data.
@@ -52,12 +86,19 @@ class LocalStorageAdapter {
         this.setItem('studySessions', JSON.stringify(sessions));
     }
 
+    saveDecks(decks) {
+        this.setItem('decks', JSON.stringify(decks));
+    }
+
     // Card and session changes: `card`/`session` is what changed, the array is the full
     // current state, which is all the local copy needs
     createCard(card, cards) { this.saveCards(cards); return Promise.resolve(true); }
     updateCard(id, fields, cards) { this.saveCards(cards); return Promise.resolve(true); }
     deleteCard(id, cards) { this.saveCards(cards); return Promise.resolve(true); }
-    replaceCards(cards) { this.saveCards(cards); return Promise.resolve(true); }
+    // `deckId` names the one deck whose cards were replaced; null means every deck's
+    replaceCards(cards, deckId = null) { this.saveCards(cards); return Promise.resolve(true); }
+    saveDeck(deck, decks) { this.saveDecks(decks); return Promise.resolve(true); }
+    deleteDeck(id, decks, cards) { this.saveDecks(decks); this.saveCards(cards); return Promise.resolve(true); }
     addCards(newCards, cards) { this.saveCards(cards); return Promise.resolve(true); }
     appendSession(session, sessions) { this.saveSessions(sessions); return Promise.resolve(true); }
 
@@ -123,8 +164,8 @@ class ApiClient {
 function toApiCard(card) {
     return {
         clientId: card.id,
-        bulgarian: card.bulgarian,
-        english: card.english,
+        ...withOldNames({ front: card.front ?? card.bulgarian, back: card.back ?? card.english }),
+        deckId: card.deckId || DEFAULT_DECK_ID,
         category: card.category || '',
         createdAt: card.createdAt,
         buried: card.buried === true
@@ -134,8 +175,9 @@ function toApiCard(card) {
 function fromApiCard(card) {
     return {
         id: card.clientId,
-        bulgarian: card.bulgarian,
-        english: card.english,
+        front: card.front ?? card.bulgarian,
+        back: card.back ?? card.english,
+        deckId: card.deckId || DEFAULT_DECK_ID,
         category: card.category || '',
         createdAt: card.createdAt,
         buried: card.buried === true
@@ -189,10 +231,26 @@ class ApiStorageAdapter extends LocalStorageAdapter {
     loadQueue() {
         try {
             const parsed = JSON.parse(this.getItem(PENDING_OPS_KEY) || '[]');
-            return Array.isArray(parsed) ? parsed : [];
+            return Array.isArray(parsed) ? parsed.map(op => this.upgradeOp(op)) : [];
         } catch (e) {
             return [];
         }
+    }
+
+    // Changes queued before decks existed are converted to the new names
+    upgradeOp(op) {
+        if (!op || !op.body) return op;
+        const card = body => ({ ...withOldNames(body), deckId: body.deckId || DEFAULT_DECK_ID });
+        if (op.kind === 'card') {
+            return { ...op, body: op.method === 'POST' ? card(op.body) : withOldNames(op.body) };
+        }
+        if (op.kind === 'cards' && Array.isArray(op.body.cards)) {
+            return { ...op, body: { ...op.body, cards: op.body.cards.map(card) } };
+        }
+        if (op.kind === 'preferences' && normalizeDirection(op.body.studyDirection)) {
+            return { ...op, body: { ...op.body, studyDirection: normalizeDirection(op.body.studyDirection) } };
+        }
+        return op;
     }
 
     saveQueue() {
@@ -226,7 +284,7 @@ class ApiStorageAdapter extends LocalStorageAdapter {
 
     updateCard(id, fields, cards) {
         super.saveCards(cards);
-        return this.enqueue({ kind: 'card', method: 'PATCH', path: `/cards/${id}`, body: fields });
+        return this.enqueue({ kind: 'card', method: 'PATCH', path: `/cards/${id}`, body: withOldNames(fields) });
     }
 
     deleteCard(id, cards) {
@@ -234,9 +292,24 @@ class ApiStorageAdapter extends LocalStorageAdapter {
         return this.enqueue({ kind: 'card', method: 'DELETE', path: `/cards/${id}` });
     }
 
-    replaceCards(cards) {
+    replaceCards(cards, deckId = null) {
         super.saveCards(cards);
-        return this.enqueue({ kind: 'cards', method: 'POST', path: '/cards/bulk', body: { cards: cards.map(toApiCard), replace: true } });
+        const sent = deckId === null ? cards : cards.filter(card => card.deckId === deckId);
+        const scope = deckId === null ? { allDecks: true } : { deckId };
+        return this.enqueue({ kind: 'cards', method: 'POST', path: '/cards/bulk', body: { cards: sent.map(toApiCard), replace: true, ...scope } });
+    }
+
+    saveDeck(deck, decks) {
+        super.saveDecks(decks);
+        const { id, ...body } = deck;
+        return this.enqueue({ kind: 'deck', method: 'PUT', path: `/decks/${id}`, body });
+    }
+
+    // The API deletes the deck's cards along with it
+    deleteDeck(id, decks, cards) {
+        super.saveDecks(decks);
+        super.saveCards(cards);
+        return this.enqueue({ kind: 'deck', method: 'DELETE', path: `/decks/${id}` });
     }
 
     addCards(newCards, cards) {
@@ -406,7 +479,9 @@ class FlashcardApp {
         this.currentCardIndex = 0;
         this.reviewedToday = 0;
         this.isFlipped = false;
-        this.direction = 'bg-en'; // 'bg-en' or 'en-bg'
+        this.direction = 'front-back'; // Which side shows first: 'front-back' or 'back-front'
+        this.decks = [];    // { id, name, type: 'language'|'math', front: {name, code}, back: {name, code}, createdAt }
+        this.deckId = null; // The open deck
         this.activeCategories = []; // Empty means show all categories
         this.reviewQueue = []; // Cards marked for review again
         this.lastCardId = 0; // Counter to ensure unique IDs even in rapid succession
@@ -468,6 +543,7 @@ class FlashcardApp {
         this.loadUsers();
         this.loadStudySessions();
         this.loadFromStorage();
+        this.loadDecks();
         this.migrateLegacyTodayTime();
         this.loadCategoryPreference();
         this.loadSessionPreferences();
@@ -480,7 +556,8 @@ class FlashcardApp {
     loadFromStorage() {
         const stored = this.storage.getItem('flashcards');
         if (stored) {
-            this.cards = this.parseStoredCards(stored);
+            this.cards = this.parseStoredCards(stored).map(normalizeCard);
+            this.storage.saveCards(this.cards);
             // Ensure existing cards have buried property
             this.cards.forEach(card => {
                 if (card.buried === undefined) {
@@ -513,10 +590,56 @@ class FlashcardApp {
         }
         
         // Load direction preference
-        const savedDirection = this.storage.getItem('studyDirection');
+        const savedDirection = normalizeDirection(this.storage.getItem('studyDirection'));
         if (savedDirection) {
             this.direction = savedDirection;
+            this.storage.setItem('studyDirection', savedDirection);
         }
+    }
+
+    // Decks
+    loadDecks() {
+        const stored = this.storage.getItem('decks');
+        let decks = null;
+        try {
+            const parsed = JSON.parse(stored);
+            if (Array.isArray(parsed)) decks = parsed.filter(deck => deck && deck.id && deck.front && deck.back);
+        } catch (e) {
+            // Unreadable list: rebuilt from the cards below
+        }
+        // Someone who used the app before decks existed keeps their cards in a Bulgarian deck
+        if (!decks) decks = this.storage.getItem('flashcards') ? [defaultDeck()] : [];
+        this.decks = decks;
+        this.ensureDecksForCards();
+        this.selectDeck(this.storage.getItem('currentDeck'));
+        if (decks.length) this.storage.saveDecks(decks);
+    }
+
+    // No card is ever left without a deck to show it in
+    ensureDecksForCards() {
+        const known = new Set(this.decks.map(deck => deck.id));
+        this.cards.forEach(card => {
+            if (known.has(card.deckId)) return;
+            known.add(card.deckId);
+            this.decks.push(card.deckId === DEFAULT_DECK_ID ? defaultDeck() : {
+                ...defaultDeck(), id: card.deckId, name: 'Recovered cards',
+                front: { name: 'Front', code: '' }, back: { name: 'Back', code: '' }
+            });
+        });
+    }
+
+    // Points at `id` if there is such a deck, and at the first deck otherwise
+    selectDeck(id) {
+        const deck = this.decks.find(d => d.id === id) || this.decks[0];
+        this.deckId = deck ? deck.id : null;
+    }
+
+    currentDeck() {
+        return this.decks.find(deck => deck.id === this.deckId) || null;
+    }
+
+    deckCards(deckId = this.deckId) {
+        return this.cards.filter(card => (card.deckId || DEFAULT_DECK_ID) === (deckId || DEFAULT_DECK_ID));
     }
     
     parseStoredCards(stored) {
@@ -799,11 +922,17 @@ class FlashcardApp {
         return this.lastCardId;
     }
 
-    addCard(bulgarian, english, category = '') {
+    addCard(front, back, category = '') {
+        if (!this.currentDeck()) {
+            this.decks.push(defaultDeck());
+            this.selectDeck(DEFAULT_DECK_ID);
+            this.storage.saveDeck(this.currentDeck(), this.decks);
+        }
         const card = {
             id: this.nextCardId(),
-            bulgarian: bulgarian.trim(),
-            english: english.trim(),
+            deckId: this.deckId,
+            front: front.trim(),
+            back: back.trim(),
             category: category.trim(),
             createdAt: new Date().toISOString(),
             buried: false
@@ -828,13 +957,13 @@ class FlashcardApp {
         this.updateUI();
     }
 
-    editCard(id, bulgarian, english, category = '') {
+    editCard(id, front, back, category = '') {
         const card = this.cards.find(c => c.id === id);
         if (card) {
-            card.bulgarian = bulgarian.trim();
-            card.english = english.trim();
+            card.front = front.trim();
+            card.back = back.trim();
             card.category = category.trim();
-            this.storage.updateCard(id, { bulgarian: card.bulgarian, english: card.english, category: card.category }, this.cards);
+            this.storage.updateCard(id, { front: card.front, back: card.back, category: card.category }, this.cards);
             this.updateUI();
         }
     }
@@ -909,8 +1038,8 @@ class FlashcardApp {
         if (!card) return;
 
         this.editingCardId = id;
-        this.setInputValue('bulgarian-input', card.bulgarian);
-        this.setInputValue('english-input', card.english);
+        this.setInputValue('bulgarian-input', card.front);
+        this.setInputValue('english-input', card.back);
         this.setInputValue('category-input', '');
         this.formTopic = card.category || '';
         this.newTopicOpen = false;
@@ -1357,7 +1486,7 @@ class FlashcardApp {
     getCategories() {
         // Get unique categories from all cards
         const categories = new Set();
-        this.cards.forEach(card => {
+        this.deckCards().forEach(card => {
             const category = card.category || '';
             categories.add(category);
         });
@@ -1377,7 +1506,7 @@ class FlashcardApp {
     // Get cards filtered by category only (ignoring session state)
     getFilteredCardsByCategory() {
         // Filter out buried cards
-        const activeCards = this.cards.filter(card => !card.buried);
+        const activeCards = this.deckCards().filter(card => !card.buried);
         
         if (this.activeCategories.length === 0) {
             return activeCards;
@@ -1488,6 +1617,7 @@ class FlashcardApp {
     collectPreferences() {
         return {
             studyDirection: this.direction,
+            deck: this.deckId,
             activeCategories: this.activeCategories.length > 0 ? this.activeCategories.slice() : null,
             shuffleEnabled: this.shuffleEnabled,
             cardLimit: this.cardLimit !== null && this.cardLimit > 0 ? this.cardLimit : null,
@@ -1502,8 +1632,12 @@ class FlashcardApp {
     // Takes preferences from the API into the app state and the local cache
     applyPreferences(prefs) {
         if (!prefs) return;
-        if (prefs.studyDirection === 'bg-en' || prefs.studyDirection === 'en-bg') {
-            this.direction = prefs.studyDirection;
+        if (prefs.deck && this.decks.some(deck => deck.id === prefs.deck)) {
+            this.deckId = prefs.deck;
+            this.storage.setItem('currentDeck', this.deckId);
+        }
+        if (normalizeDirection(prefs.studyDirection)) {
+            this.direction = normalizeDirection(prefs.studyDirection);
             this.storage.setItem('studyDirection', this.direction);
         }
         this.activeCategories = Array.isArray(prefs.activeCategories) ? prefs.activeCategories.slice() : [];
@@ -1636,8 +1770,8 @@ class FlashcardApp {
             this.updateCategoryFilterDisplay();
             
             // Update direction button active states when showing options
-            document.getElementById('direction-bg-en').classList.toggle('active', this.direction === 'bg-en');
-            document.getElementById('direction-en-bg').classList.toggle('active', this.direction === 'en-bg');
+            document.getElementById('direction-front-back').classList.toggle('active', this.direction === 'front-back');
+            document.getElementById('direction-back-front').classList.toggle('active', this.direction === 'back-front');
             
             // Update shuffle checkbox and the card limit choice
             this.updateSessionOptionsDisplay();
@@ -1671,7 +1805,7 @@ class FlashcardApp {
 
     // Which language each side of the current card is in
     sideLanguages() {
-        return this.direction === 'bg-en'
+        return this.direction === 'front-back'
             ? { front: 'Bulgarian', back: 'English' }
             : { front: 'English', back: 'Bulgarian' };
     }
@@ -1752,12 +1886,12 @@ class FlashcardApp {
         const currentCard = filteredCards[this.currentCardIndex];
         
         // Update direction buttons
-        document.getElementById('direction-bg-en').classList.toggle('active', this.direction === 'bg-en');
-        document.getElementById('direction-en-bg').classList.toggle('active', this.direction === 'en-bg');
+        document.getElementById('direction-front-back').classList.toggle('active', this.direction === 'front-back');
+        document.getElementById('direction-back-front').classList.toggle('active', this.direction === 'back-front');
         
         // Update card content based on direction
-        const frontText = this.direction === 'bg-en' ? currentCard.bulgarian : currentCard.english;
-        const backText = this.direction === 'bg-en' ? currentCard.english : currentCard.bulgarian;
+        const frontText = this.direction === 'front-back' ? currentCard.front : currentCard.back;
+        const backText = this.direction === 'front-back' ? currentCard.back : currentCard.front;
         const languages = this.sideLanguages();
         document.getElementById('card-front-lang').textContent = languages.front;
         document.getElementById('card-back-lang').textContent = languages.back;
@@ -1843,7 +1977,7 @@ class FlashcardApp {
         return this.cards.filter(card => {
             if (this.cardsTopic !== null && (card.category || '') !== this.cardsTopic) return false;
             if (!query) return true;
-            return card.bulgarian.toLocaleLowerCase().includes(query) || card.english.toLocaleLowerCase().includes(query);
+            return card.front.toLocaleLowerCase().includes(query) || card.back.toLocaleLowerCase().includes(query);
         });
     }
 
@@ -1861,14 +1995,14 @@ class FlashcardApp {
         }
 
         list.innerHTML = cards.map(card => {
-            const name = this.escapeText(card.bulgarian);
+            const name = this.escapeText(card.front);
             const skipped = !!card.buried;
             const skipButton = skipped
                 ? `<button type="button" class="pill-btn row-only-wide" data-card-action="skip" aria-label="Bring ${name} back into study">Bring back</button>`
                 : `<button type="button" class="icon-btn row-only-wide" data-card-action="skip" aria-label="Skip ${name} for now" title="Skip for now"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6v12M15 6v12"></path></svg></button>`;
             return `<li class="card-row${skipped ? ' is-skipped' : ''}" data-id="${card.id}">
-                <span class="card-row-bg" lang="bg">${this.escapeHtml(card.bulgarian)}${skipped ? ' <span class="skipped-tag">Skipped</span>' : ''}</span>
-                <span class="card-row-en">${this.escapeHtml(card.english)}</span>
+                <span class="card-row-bg" lang="bg">${this.escapeHtml(card.front)}${skipped ? ' <span class="skipped-tag">Skipped</span>' : ''}</span>
+                <span class="card-row-en">${this.escapeHtml(card.back)}</span>
                 <span class="card-row-topic">${card.category ? `<span class="topic-tag">${this.escapeHtml(card.category)}</span>` : ''}</span>
                 <span class="card-row-actions">
                     ${skipped ? '' : `<button type="button" class="icon-btn row-only-wide" data-card-action="edit" aria-label="Edit ${name}" title="Edit"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"></path></svg></button>`}
@@ -1959,7 +2093,7 @@ class FlashcardApp {
             `<button type="button" class="sheet-option${extra}" data-sheet-action="${action}"><span class="sheet-option-label">${label}</span>${help ? `<span class="sheet-option-help">${help}</span>` : ''}</button>`;
 
         if (this.sheet.kind === 'actions') {
-            if (title) title.textContent = card.bulgarian;
+            if (title) title.textContent = card.front;
             body.innerHTML = option('edit', 'Edit card') +
                 (card.buried
                     ? option('skip', 'Bring back into study', 'It will show up in sessions again.')
@@ -2429,8 +2563,8 @@ class FlashcardApp {
 
         // Generate CSV content: English in column 1, Bulgarian in column 2, Category in column 3
         const csvContent = this.cards.map(card => {
-            const english = this.escapeCsvField(card.english);
-            const bulgarian = this.escapeCsvField(card.bulgarian);
+            const english = this.escapeCsvField(card.back);
+            const bulgarian = this.escapeCsvField(card.front);
             const category = this.escapeCsvField(card.category || '');
             return `${english},${bulgarian},${category}`;
         }).join('\n');
@@ -2526,8 +2660,8 @@ class FlashcardApp {
 
     isDuplicate(english, bulgarian, category = '') {
         return this.cards.some(card => 
-            card.english.toLowerCase() === english.toLowerCase() && 
-            card.bulgarian.toLowerCase() === bulgarian.toLowerCase() &&
+            card.back.toLowerCase() === english.toLowerCase() && 
+            card.front.toLowerCase() === bulgarian.toLowerCase() &&
             (card.category || '').toLowerCase() === category.toLowerCase()
         );
     }
@@ -2569,8 +2703,9 @@ class FlashcardApp {
 
                     newCards.push({
                         id: this.nextCardId(),
-                        english: english.trim(),
-                        bulgarian: bulgarian.trim(),
+                        deckId: this.deckId || DEFAULT_DECK_ID,
+                        front: bulgarian.trim(),
+                        back: english.trim(),
                         category: category.trim(),
                         createdAt: new Date().toISOString()
                     });
@@ -2586,6 +2721,7 @@ class FlashcardApp {
                 }
 
                 this.commitPendingDelete();
+                this.ensureDecksForCards();
                 if (replace) {
                     this.cards = newCards;
                     this.storage.replaceCards(this.cards);
@@ -2594,6 +2730,9 @@ class FlashcardApp {
                     this.storage.addCards(newCards, this.cards);
                 }
 
+                this.ensureDecksForCards();
+                this.storage.saveDecks(this.decks);
+                if (!this.currentDeck()) this.selectDeck(null);
                 this.updateUI();
 
                 const plural = importedCount === 1 ? '' : 's';
@@ -2629,12 +2768,12 @@ class FlashcardApp {
         });
 
         // Direction switching
-        document.getElementById('direction-bg-en').addEventListener('click', () => {
-            this.setDirection('bg-en');
+        document.getElementById('direction-front-back').addEventListener('click', () => {
+            this.setDirection('front-back');
         });
 
-        document.getElementById('direction-en-bg').addEventListener('click', () => {
-            this.setDirection('en-bg');
+        document.getElementById('direction-back-front').addEventListener('click', () => {
+            this.setDirection('back-front');
         });
 
         // Session management
@@ -3042,6 +3181,7 @@ class FlashcardApp {
         this.loadUsers();
         this.loadStudySessions();
         this.loadFromStorage();
+        this.loadDecks();
         this.loadCategoryPreference();
         this.loadSessionPreferences();
         this.loadStatsPreferences();
@@ -3086,7 +3226,7 @@ class FlashcardApp {
                 return [];
             }
         };
-        const cards = parseList(guest.getItem('flashcards')).filter(card => card && card.bulgarian && card.english);
+        const cards = parseList(guest.getItem('flashcards')).filter(card => card && (card.front ?? card.bulgarian) && (card.back ?? card.english));
         const sessions = parseList(guest.getItem('studySessions')).filter(session => session && typeof session.date === 'string');
 
         const activeCategories = parseList(guest.getItem('activeCategories'));
@@ -3095,7 +3235,8 @@ class FlashcardApp {
             .filter(name => typeof name === 'string' && name.trim() && name.trim() !== DEFAULT_USER)
             .map(name => name.trim());
         const preferences = {
-            studyDirection: guest.getItem('studyDirection') || 'bg-en',
+            studyDirection: normalizeDirection(guest.getItem('studyDirection')) || 'front-back',
+            deck: guest.getItem('currentDeck') || null,
             activeCategories: activeCategories.length > 0 ? activeCategories : null,
             shuffleEnabled: guest.getItem('shuffleEnabled') === 'true',
             cardLimit: cardLimit > 0 ? cardLimit : null,
@@ -3103,6 +3244,7 @@ class FlashcardApp {
         };
 
         return this.storage.migrate({
+            decks: parseList(guest.getItem('decks')),
             cards: cards.map(toApiCard),
             studySessions: sessions.map(toApiSession),
             people,
@@ -3118,6 +3260,9 @@ class FlashcardApp {
             this.cards = this.cards.filter(card => card.id !== this.pendingDelete.card.id);
         }
         this.lastCardId = this.cards.reduce((max, card) => Math.max(max, Number(card.id) || 0), 0);
+        if (Array.isArray(state.decks)) this.decks = state.decks.slice();
+        this.ensureDecksForCards();
+        this.selectDeck(this.deckId);
         this.studySessions = (state.studySessions || []).map(fromApiSession);
         this.pruneStudySessions();
         if (Array.isArray(state.people)) {
@@ -3129,6 +3274,7 @@ class FlashcardApp {
         // Cache the account's data so the next load shows it before the API answers
         this.storage.saveCards(this.cards);
         this.storage.saveSessions(this.studySessions);
+        this.storage.saveDecks(this.decks);
         this.currentCardIndex = 0;
         this.reviewQueue = [];
         if (this.editingCardId !== null && !this.cards.some(card => card.id === this.editingCardId)) {

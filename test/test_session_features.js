@@ -105,8 +105,8 @@ console.log('Test 1: Session timer tracking');
 clearStorage();
 const app1 = new FlashcardApp();
 app1.cards = [
-    { id: 1, bulgarian: 'здравей', english: 'hello', category: '' },
-    { id: 2, bulgarian: 'довиждане', english: 'goodbye', category: '' }
+    { id: 1, front: 'здравей', back: 'hello', category: '' },
+    { id: 2, front: 'довиждане', back: 'goodbye', category: '' }
 ];
 app1.startSession();
 assertTrue(app1.sessionStartTime !== null, 'Session start time should be recorded');
@@ -136,7 +136,7 @@ localStorage.setItem('reviewDate', today);
 localStorage.setItem('totalTimeToday', '120'); // 2 minutes
 const app3 = new FlashcardApp();
 assertEquals(app3.totalTimeToday, 120, 'Should load existing total time');
-app3.cards = [{ id: 1, bulgarian: 'тест', english: 'test', category: '' }];
+app3.cards = [{ id: 1, front: 'тест', back: 'test', category: '' }];
 app3.startSession();
 app3.sessionStartTime = Date.now() - 30000; // Simulate 30 seconds ago
 app3.showSessionComplete();
@@ -156,11 +156,11 @@ console.log('\nTest 5: Shuffle functionality');
 clearStorage();
 const app5 = new FlashcardApp();
 const original = [
-    { id: 1, bulgarian: 'а', english: 'a', category: '' },
-    { id: 2, bulgarian: 'б', english: 'b', category: '' },
-    { id: 3, bulgarian: 'в', english: 'c', category: '' },
-    { id: 4, bulgarian: 'г', english: 'd', category: '' },
-    { id: 5, bulgarian: 'д', english: 'e', category: '' }
+    { id: 1, front: 'а', back: 'a', category: '' },
+    { id: 2, front: 'б', back: 'b', category: '' },
+    { id: 3, front: 'в', back: 'c', category: '' },
+    { id: 4, front: 'г', back: 'd', category: '' },
+    { id: 5, front: 'д', back: 'e', category: '' }
 ];
 const shuffled = app5.shuffleArray(original);
 assertEquals(shuffled.length, original.length, 'Shuffled array should have same length');
@@ -172,9 +172,9 @@ console.log('\nTest 6: Shuffle enabled in session');
 clearStorage();
 const app6 = new FlashcardApp();
 app6.cards = [
-    { id: 1, bulgarian: 'а', english: 'a', category: '' },
-    { id: 2, bulgarian: 'б', english: 'b', category: '' },
-    { id: 3, bulgarian: 'в', english: 'c', category: '' }
+    { id: 1, front: 'а', back: 'a', category: '' },
+    { id: 2, front: 'б', back: 'b', category: '' },
+    { id: 3, front: 'в', back: 'c', category: '' }
 ];
 app6.shuffleEnabled = true;
 app6.startSession();
@@ -186,11 +186,11 @@ console.log('\nTest 7: Card limit application');
 clearStorage();
 const app7 = new FlashcardApp();
 app7.cards = [
-    { id: 1, bulgarian: 'а', english: 'a', category: '' },
-    { id: 2, brasileiro: 'б', english: 'b', category: '' },
-    { id: 3, bulgarian: 'в', english: 'c', category: '' },
-    { id: 4, bulgarian: 'г', english: 'd', category: '' },
-    { id: 5, bulgarian: 'д', english: 'e', category: '' }
+    { id: 1, front: 'а', back: 'a', category: '' },
+    { id: 2, brasileiro: 'б', back: 'b', category: '' },
+    { id: 3, front: 'в', back: 'c', category: '' },
+    { id: 4, front: 'г', back: 'd', category: '' },
+    { id: 5, front: 'д', back: 'e', category: '' }
 ];
 app7.cardLimit = 3;
 app7.startSession();
@@ -201,11 +201,11 @@ console.log('\nTest 8: Card limit with shuffle');
 clearStorage();
 const app8 = new FlashcardApp();
 app8.cards = [
-    { id: 1, bulgarian: 'а', english: 'a', category: '' },
-    { id: 2, bulgarian: 'б', english: 'b', category: '' },
-    { id: 3, bulgarian: 'в', english: 'c', category: '' },
-    { id: 4, bulgarian: 'г', english: 'd', category: '' },
-    { id: 5, bulgarian: 'д', english: 'e', category: '' }
+    { id: 1, front: 'а', back: 'a', category: '' },
+    { id: 2, front: 'б', back: 'b', category: '' },
+    { id: 3, front: 'в', back: 'c', category: '' },
+    { id: 4, front: 'г', back: 'd', category: '' },
+    { id: 5, front: 'д', back: 'e', category: '' }
 ];
 app8.cardLimit = 2;
 app8.shuffleEnabled = true;
@@ -235,8 +235,8 @@ console.log('\nTest 11: Card limit null handling');
 clearStorage();
 const app11 = new FlashcardApp();
 app11.cards = [
-    { id: 1, bulgarian: 'а', english: 'a', category: '' },
-    { id: 2, bulgarian: 'б', english: 'b', category: '' }
+    { id: 1, front: 'а', back: 'a', category: '' },
+    { id: 2, front: 'б', back: 'b', category: '' }
 ];
 app11.cardLimit = null;
 app11.startSession();
@@ -247,8 +247,8 @@ console.log('\nTest 12: Card limit exceeding available cards');
 clearStorage();
 const app12 = new FlashcardApp();
 app12.cards = [
-    { id: 1, bulgarian: 'а', english: 'a', category: '' },
-    { id: 2, bulgarian: 'б', english: 'b', category: '' }
+    { id: 1, front: 'а', back: 'a', category: '' },
+    { id: 2, front: 'б', back: 'b', category: '' }
 ];
 app12.cardLimit = 10;
 app12.startSession();
@@ -259,8 +259,8 @@ console.log('\nTest 13: Shuffle preserves original array');
 clearStorage();
 const app13 = new FlashcardApp();
 const original13 = [
-    { id: 1, bulgarian: 'а', english: 'a', category: '' },
-    { id: 2, bulgarian: 'б', english: 'b', category: '' }
+    { id: 1, front: 'а', back: 'a', category: '' },
+    { id: 2, front: 'б', back: 'b', category: '' }
 ];
 app13.cards = [...original13];
 app13.shuffleEnabled = true;
@@ -272,7 +272,7 @@ assertTrue(app13.cards[0].id === 1 || app13.cards[0].id === 2, 'Original cards s
 console.log('\nTest 14: Session timer cleared on end');
 clearStorage();
 const app14 = new FlashcardApp();
-app14.cards = [{ id: 1, bulgarian: 'тест', english: 'test', category: '' }];
+app14.cards = [{ id: 1, front: 'тест', back: 'test', category: '' }];
 app14.startSession();
 assertTrue(app14.sessionStartTime !== null, 'Session start time should be set');
 app14.endSession();
@@ -289,7 +289,7 @@ assertEquals(app15.formatTime(59), '59 sec', 'Should handle 59 seconds');
 console.log('\nTest 16: endSession tracks time correctly');
 clearStorage();
 const app16 = new FlashcardApp();
-app16.cards = [{ id: 1, bulgarian: 'тест', english: 'test', category: '' }];
+app16.cards = [{ id: 1, front: 'тест', back: 'test', category: '' }];
 assertEquals(app16.totalTimeToday, 0, 'Should start with 0 total time');
 app16.startSession();
 // Simulate some time passing (2 seconds)

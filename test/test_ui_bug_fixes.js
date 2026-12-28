@@ -109,19 +109,19 @@ console.log('Test 1: Direction button active state (not in session)');
 localStorage.clear();
 const app1 = new FlashcardApp();
 app1.cards = [
-    { id: 1, bulgarian: 'Здравей', english: 'Hello', category: 'Greetings' },
-    { id: 2, bulgarian: 'Довиждане', english: 'Goodbye', category: 'Greetings' }
+    { id: 1, front: 'Здравей', back: 'Hello', category: 'Greetings' },
+    { id: 2, front: 'Довиждане', back: 'Goodbye', category: 'Greetings' }
 ];
 
-// Initially direction should be 'bg-en'
+// Initially direction should be 'front-back'
 app1.updateUI();
-const bgEnBtn1 = document.getElementById('direction-bg-en');
-const enBgBtn1 = document.getElementById('direction-en-bg');
+const bgEnBtn1 = document.getElementById('direction-front-back');
+const enBgBtn1 = document.getElementById('direction-back-front');
 assert(bgEnBtn1.classList.states['active'] === true, 'Bulgarian → English button is active initially');
 assert(enBgBtn1.classList.states['active'] === false, 'English → Bulgarian button is not active initially');
 
-// Change direction to 'en-bg'
-app1.setDirection('en-bg');
+// Change direction to 'back-front'
+app1.setDirection('back-front');
 assert(bgEnBtn1.classList.states['active'] === false, 'Bulgarian → English button is not active after change');
 assert(enBgBtn1.classList.states['active'] === true, 'English → Bulgarian button is active after change');
 
@@ -132,10 +132,10 @@ console.log('Test 2: Total cards count shows filtered count (not in session)');
 localStorage.clear();
 const app2 = new FlashcardApp();
 app2.cards = [
-    { id: 1, bulgarian: 'Здравей', english: 'Hello', category: 'Greetings' },
-    { id: 2, bulgarian: 'Довиждане', english: 'Goodbye', category: 'Greetings' },
-    { id: 3, bulgarian: 'Хляб', english: 'Bread', category: 'Food' },
-    { id: 4, bulgarian: 'Вода', english: 'Water', category: 'Food' }
+    { id: 1, front: 'Здравей', back: 'Hello', category: 'Greetings' },
+    { id: 2, front: 'Довиждане', back: 'Goodbye', category: 'Greetings' },
+    { id: 3, front: 'Хляб', back: 'Bread', category: 'Food' },
+    { id: 4, front: 'Вода', back: 'Water', category: 'Food' }
 ];
 
 // No filter - should show all 4 cards
@@ -165,10 +165,10 @@ console.log('Test 3: Total cards count shows filtered count (in session)');
 localStorage.clear();
 const app3 = new FlashcardApp();
 app3.cards = [
-    { id: 1, bulgarian: 'Здравей', english: 'Hello', category: 'Greetings' },
-    { id: 2, bulgarian: 'Довиждане', english: 'Goodbye', category: 'Greetings' },
-    { id: 3, bulgarian: 'Хляб', english: 'Bread', category: 'Food' },
-    { id: 4, bulgarian: 'Вода', english: 'Water', category: 'Food' }
+    { id: 1, front: 'Здравей', back: 'Hello', category: 'Greetings' },
+    { id: 2, front: 'Довиждане', back: 'Goodbye', category: 'Greetings' },
+    { id: 3, front: 'Хляб', back: 'Bread', category: 'Food' },
+    { id: 4, front: 'Вода', back: 'Water', category: 'Food' }
 ];
 
 // Filter by 'Greetings' and start session
@@ -184,16 +184,16 @@ console.log('Test 3b: Total cards count shows filtered count (with card limit)')
 localStorage.clear();
 const app3b = new FlashcardApp();
 app3b.cards = [
-    { id: 1, bulgarian: 'Здравей', english: 'Hello', category: '' },
-    { id: 2, bulgarian: 'Довиждане', english: 'Goodbye', category: '' },
-    { id: 3, bulgarian: 'Хляб', english: 'Bread', category: '' },
-    { id: 4, boolean: 'Вода', english: 'Water', category: '' },
-    { id: 5, bulgarian: 'Млеко', english: 'Milk', category: '' },
-    { id: 6, bulgarian: 'Сирене', english: 'Cheese', category: '' },
-    { id: 7, bulgarian: 'Масло', english: 'Butter', category: '' },
-    { id: 8, bulgarian: 'Яйце', english: 'Egg', category: '' },
-    { id: 9, bulgarian: 'Захар', english: 'Sugar', category: '' },
-    { id: 10, bulgarian: 'Сол', english: 'Salt', category: '' }
+    { id: 1, front: 'Здравей', back: 'Hello', category: '' },
+    { id: 2, front: 'Довиждане', back: 'Goodbye', category: '' },
+    { id: 3, front: 'Хляб', back: 'Bread', category: '' },
+    { id: 4, boolean: 'Вода', back: 'Water', category: '' },
+    { id: 5, front: 'Млеко', back: 'Milk', category: '' },
+    { id: 6, front: 'Сирене', back: 'Cheese', category: '' },
+    { id: 7, front: 'Масло', back: 'Butter', category: '' },
+    { id: 8, front: 'Яйце', back: 'Egg', category: '' },
+    { id: 9, front: 'Захар', back: 'Sugar', category: '' },
+    { id: 10, front: 'Сол', back: 'Salt', category: '' }
 ];
 
 // Set card limit to 3 and start session
@@ -211,17 +211,17 @@ console.log('Test 4: Direction button state persists across updateUI calls');
 localStorage.clear();
 const app4 = new FlashcardApp();
 app4.cards = [
-    { id: 1, bulgarian: 'Здравей', english: 'Hello', category: 'Greetings' }
+    { id: 1, front: 'Здравей', back: 'Hello', category: 'Greetings' }
 ];
-app4.setDirection('en-bg');
+app4.setDirection('back-front');
 
 // Call updateUI multiple times
 app4.updateUI();
 app4.updateUI();
 app4.updateUI();
 
-const bgEnBtn2 = document.getElementById('direction-bg-en');
-const enBgBtn2 = document.getElementById('direction-en-bg');
+const bgEnBtn2 = document.getElementById('direction-front-back');
+const enBgBtn2 = document.getElementById('direction-back-front');
 assert(bgEnBtn2.classList.states['active'] === false, 'Bulgarian → English button stays inactive after multiple updateUI calls');
 assert(enBgBtn2.classList.states['active'] === true, 'English → Bulgarian button stays active after multiple updateUI calls');
 

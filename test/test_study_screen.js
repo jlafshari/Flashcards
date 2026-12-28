@@ -21,7 +21,7 @@ test('finishing a session shows the summary instead of an alert', () => {
     assertEquals(app.summary.user, 'Guest');
     assertEquals(app.summary.gotIt, 2);
     assertEquals(app.summary.toPractice, 1);
-    assertEquals(app.summary.missedCards.map(c => c.english), ['e2']);
+    assertEquals(app.summary.missedCards.map(c => c.back), ['e2']);
 });
 
 test('the last card counts when Got it ends the session', () => {
@@ -47,7 +47,7 @@ test('practising the missed cards starts a session on just those cards', () => {
     app.practiceMissed();
     assertEquals(app.inSession, true);
     assertEquals(app.summary, null);
-    assertEquals(app.sessionCards.map(c => c.english), ['e2']);
+    assertEquals(app.sessionCards.map(c => c.back), ['e2']);
 });
 
 test('back to start clears the summary', () => {

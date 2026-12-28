@@ -63,14 +63,14 @@ await test('POST /migrate merges cards and sessions, applies preferences, marks 
     const res = await request('POST', '/migrate', { token: 'alice', body: localData });
     assertEquals(res.status, 200);
     assertEquals(res.json.imported, {
-        cards: 1, studySessions: 2, people: 0, preferencesApplied: true, skipped: { cards: 2, studySessions: 1 }
+        cards: 1, decks: 0, studySessions: 2, people: 0, preferencesApplied: true, skipped: { cards: 2, studySessions: 1 }
     });
     assertEquals(res.json.cards.map(c => c.clientId), [10, 11, 20]);
     assertEquals(res.json.cards[0].english, 'Hello', 'existing card wins over local copy');
     assertEquals(res.json.studySessions.map(s => s.clientId), ['s3', 's1']);
     assertEquals(res.json.studySessions[0].startedAt, null);
     assertEquals(res.json.preferences, {
-        studyDirection: 'en-bg', activeCategories: null, shuffleEnabled: true, cardLimit: 15, statsRangeDays: 30
+        studyDirection: 'back-front', deck: null, activeCategories: null, shuffleEnabled: true, cardLimit: 15, statsRangeDays: 30
     });
     const me = await request('GET', '/me', { token: 'alice' });
     assertEquals(me.json.migratedFromLocalAt, '2026-11-03T12:00:00.000Z');
@@ -83,7 +83,7 @@ await test('POST /migrate is idempotent', async () => {
     assertEquals(res.json.imported.cards, 0);
     assertEquals(res.json.imported.studySessions, 0);
     assertEquals(res.json.imported.preferencesApplied, false, 'existing preferences are kept');
-    assertEquals(res.json.preferences.studyDirection, 'bg-en');
+    assertEquals(res.json.preferences.studyDirection, 'front-back');
     assertEquals(res.json.cards.length, 3);
     assertEquals(res.json.studySessions.length, 2);
 });

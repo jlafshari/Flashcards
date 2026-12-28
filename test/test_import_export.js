@@ -43,8 +43,8 @@ class FlashcardAppTest {
     addCard(bulgarian, english) {
         const card = {
             id: Date.now(),
-            bulgarian: bulgarian.trim(),
-            english: english.trim(),
+            front: bulgarian.trim(),
+            back: english.trim(),
             createdAt: new Date().toISOString()
         };
         this.cards.push(card);
@@ -64,8 +64,8 @@ class FlashcardAppTest {
         }
 
         const csvContent = this.cards.map(card => {
-            const english = this.escapeCsvField(card.english);
-            const bulgarian = this.escapeCsvField(card.bulgarian);
+            const english = this.escapeCsvField(card.back);
+            const bulgarian = this.escapeCsvField(card.front);
             return `${english},${bulgarian}`;
         }).join('\n');
 
@@ -132,8 +132,8 @@ class FlashcardAppTest {
 
     isDuplicate(english, bulgarian) {
         return this.cards.some(card => 
-            card.english.toLowerCase() === english.toLowerCase() && 
-            card.bulgarian.toLowerCase() === bulgarian.toLowerCase()
+            card.back.toLowerCase() === english.toLowerCase() && 
+            card.front.toLowerCase() === bulgarian.toLowerCase()
         );
     }
 
@@ -158,8 +158,8 @@ class FlashcardAppTest {
 
             newCards.push({
                 id: Date.now() + importedCount,
-                english: english.trim(),
-                bulgarian: bulgarian.trim(),
+                back: english.trim(),
+                front: bulgarian.trim(),
                 createdAt: new Date().toISOString()
             });
             importedCount++;
@@ -220,7 +220,7 @@ const rows = exported2.split('\n');
 console.log('First exported row:', rows[0]);
 console.log('Expected format: English,Bulgarian');
 const firstCard = app.cards[0];
-console.log(`First card in memory: english="${firstCard.english}", bulgarian="${firstCard.bulgarian}"`);
+console.log(`First card in memory: english="${firstCard.back}", bulgarian="${firstCard.front}"`);
 console.log('✓ Column order is correct (English first, Bulgarian second)\n');
 
 // Test 6: Special characters

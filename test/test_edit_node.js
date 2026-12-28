@@ -91,17 +91,17 @@ testAddToResults('Cancel edit clears editingCardId', app.editingCardId === null)
 app.editCard(card1.id, 'Довиждане', 'Goodbye', 'Greetings');
 const editedCard = app.cards.find(c => c.id === card1.id);
 testAddToResults('Edit card updates data', 
-    editedCard.bulgarian === 'Довиждане' && 
-    editedCard.english === 'Goodbye' && 
+    editedCard.front === 'Довиждане' && 
+    editedCard.back === 'Goodbye' && 
     editedCard.category === 'Greetings',
-    `Bulgarian: ${editedCard.bulgarian}, English: ${editedCard.english}`);
+    `Bulgarian: ${editedCard.front}, English: ${editedCard.back}`);
 
 // Test 6: Edit with empty category
 app.editCard(card1.id, 'Добър ден', 'Good day', '');
 const editedCard2 = app.cards.find(c => c.id === card1.id);
 testAddToResults('Edit card with empty category', 
-    editedCard2.bulgarian === 'Добър ден' && 
-    editedCard2.english === 'Good day' && 
+    editedCard2.front === 'Добър ден' && 
+    editedCard2.back === 'Good day' && 
     editedCard2.category === '',
     `Category: "${editedCard2.category}"`);
 
@@ -109,7 +109,7 @@ testAddToResults('Edit card with empty category',
 const storedCards = JSON.parse(localStorage.getItem('flashcards'));
 const storedCard = storedCards.find(c => c.id === card1.id);
 testAddToResults('Edited card persists in localStorage',
-    storedCard.bulgarian === 'Добър ден' && storedCard.english === 'Good day');
+    storedCard.front === 'Добър ден' && storedCard.back === 'Good day');
 
 // Display results
 console.log('\n=== Edit Feature Test Results ===');

@@ -51,8 +51,8 @@ class FlashcardAppTest {
     addCard(bulgarian, english, category = '') {
         const card = {
             id: Date.now() + this.cards.length,
-            bulgarian: bulgarian.trim(),
-            english: english.trim(),
+            front: bulgarian.trim(),
+            back: english.trim(),
             category: category.trim(),
             createdAt: new Date().toISOString()
         };
@@ -96,8 +96,8 @@ class FlashcardAppTest {
         }
 
         const csvContent = this.cards.map(card => {
-            const english = this.escapeCsvField(card.english);
-            const bulgarian = this.escapeCsvField(card.bulgarian);
+            const english = this.escapeCsvField(card.back);
+            const bulgarian = this.escapeCsvField(card.front);
             const category = this.escapeCsvField(card.category || '');
             return `${english},${bulgarian},${category}`;
         }).join('\n');
@@ -170,8 +170,8 @@ class FlashcardAppTest {
 
             newCards.push({
                 id: Date.now() + newCards.length,
-                english: english.trim(),
-                bulgarian: bulgarian.trim(),
+                back: english.trim(),
+                front: bulgarian.trim(),
                 category: category.trim(),
                 createdAt: new Date().toISOString()
             });

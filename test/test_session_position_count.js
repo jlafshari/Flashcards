@@ -7,7 +7,7 @@ captureAlerts();
 function startSession(count) {
     const cards = [];
     for (let i = 1; i <= count; i++) {
-        cards.push({ id: i, bulgarian: `bg${i}`, english: `en${i}`, category: '' });
+        cards.push({ id: i, front: `bg${i}`, back: `en${i}`, category: '' });
     }
     const app = createApp(cards);
     app.shuffleEnabled = false;

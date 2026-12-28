@@ -49,7 +49,7 @@ if (!html.includes('class="category-filter-inline"')) {
 console.log('✓ category-filter has category-filter-inline class');
 
 console.log('\nTest 6: Check direction buttons still exist');
-if (!html.includes('id="direction-bg-en"') || !html.includes('id="direction-en-bg"')) {
+if (!html.includes('id="direction-front-back"') || !html.includes('id="direction-back-front"')) {
     console.log('✗ Direction buttons missing');
     process.exit(1);
 }

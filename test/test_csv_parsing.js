@@ -115,15 +115,15 @@ console.log();
 // Test 5: Export format
 console.log('Test 5: Export format (escapeCsvField)');
 const testCards = [
-    { english: 'Hello', bulgarian: 'Здравей' },
-    { english: 'How are you?', bulgarian: 'Как си?' },
-    { english: 'Text with "quotes"', bulgarian: 'Текст с "кавички"' },
-    { english: 'Text with, comma', bulgarian: 'Текст със, запетая' }
+    { back: 'Hello', front: 'Здравей' },
+    { back: 'How are you?', front: 'Как си?' },
+    { back: 'Text with "quotes"', front: 'Текст с "кавички"' },
+    { back: 'Text with, comma', front: 'Текст със, запетая' }
 ];
 
 testCards.forEach(card => {
-    const english = escapeCsvField(card.english);
-    const bulgarian = escapeCsvField(card.bulgarian);
+    const english = escapeCsvField(card.back);
+    const bulgarian = escapeCsvField(card.front);
     console.log(`${english},${bulgarian}`);
 });
 
