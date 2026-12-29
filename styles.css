@@ -217,11 +217,6 @@ h1, h2, h3 {
     user-select: none;
 }
 
-.category-checkbox:hover {
-    border-color: var(--accent);
-    background: var(--accent-soft);
-}
-
 .category-checkbox input[type="checkbox"] {
     margin-right: 8px;
     cursor: pointer;
@@ -1560,15 +1555,19 @@ body.tab-stats .container {
     transition: background 0.2s, border-color 0.2s;
 }
 
-.chip:hover {
-    border-color: var(--accent);
-}
-
 .chip.selected,
 .category-checkbox.chip:has(input:checked) {
     background: var(--accent-soft);
     border-color: var(--accent);
     color: var(--accent-hover);
+}
+
+/* Hover stays neutral so it never looks like a selection; touch screens get none, as it would stick */
+@media (hover: hover) {
+    .chip:not(.selected):not(:has(input:checked)):hover {
+        background: var(--surface-muted);
+        border-color: var(--muted);
+    }
 }
 
 .category-checkbox.chip {

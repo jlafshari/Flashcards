@@ -2795,8 +2795,9 @@ class FlashcardApp {
                 this.updateCategoryCollapse();
             });
             // Tabbing to a chip in the hidden part opens the list so focus is never lost
-            container.addEventListener('focusin', () => {
-                if (!this.categoriesExpanded) {
+            // Not for a mouse click, which focuses the chip too, or when nothing is hidden
+            container.addEventListener('focusin', (e) => {
+                if (!this.categoriesExpanded && !toggle.hidden && e.target.matches(':focus-visible')) {
                     this.categoriesExpanded = true;
                     this.updateCategoryCollapse();
                 }
