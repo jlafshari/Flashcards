@@ -56,6 +56,34 @@ export function createUserInfoFetcher(domain, fetchImpl = globalThis.fetch) {
     };
 }
 
+// Deletes a person's login from Auth0, which needs a machine-to-machine application allowed to use
+// `delete:users` on the Auth0 Management API. Returns null when that is not configured. The function
+// it returns answers false, never throws, when the login could not be deleted.
+export function createLoginDeleter({ domain, clientId, clientSecret }, fetchImpl = (...args) => globalThis.fetch(...args)) {
+    if (!domain || !clientId || !clientSecret) return null;
+    const api = `https://${domain}/api/v2/`;
+    return async function deleteLogin(userId) {
+        try {
+            const response = await fetchImpl(`https://${domain}/oauth/token`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ grant_type: 'client_credentials', client_id: clientId, client_secret: clientSecret, audience: api })
+            });
+            if (!response.ok) throw new Error(`token request answered ${response.status}`);
+            const { access_token: token } = await response.json();
+            const deleted = await fetchImpl(`${api}users/${encodeURIComponent(userId)}`, {
+                method: 'DELETE',
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            if (!deleted.ok && deleted.status !== 404) throw new Error(`delete answered ${deleted.status}`);
+            return true;
+        } catch (error) {
+            console.error('Auth0 login could not be deleted', error);
+            return false;
+        }
+    };
+}
+
 // Hono middleware: 401 unless a valid bearer token is present. Sets `userId` and `token`.
 export function bearerAuth(verifyToken) {
     return async function auth(c, next) {

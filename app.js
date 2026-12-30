@@ -512,6 +512,18 @@ class ApiStorageAdapter extends LocalStorageAdapter {
         this.retryTimer = setTimeout(() => this.flush(), this.retryDelay);
     }
 
+    // Asks the API to delete the account, then forgets this browser's copy of it. Throws, with
+    // everything still in place, when the API could not be reached or refused.
+    async deleteAccount() {
+        if (this.flushing) await this.flushing; // A change on its way must not arrive after the deletion
+        const result = await this.api.request('DELETE', '/me');
+        clearTimeout(this.retryTimer);
+        this.retryTimer = null;
+        this.queue = [];
+        this.clear();
+        return result;
+    }
+
     fetchMe() {
         return this.api.request('GET', '/me');
     }
@@ -602,6 +614,12 @@ class AccountAuth {
         return this.client.logout({ logoutParams: { returnTo: this.redirectUri() } });
     }
 
+    // Drops this browser's tokens without leaving the page
+    async forget() {
+        this.user = null;
+        await this.client.logout({ openUrl: false });
+    }
+
     getToken(renew = false) {
         return this.client.getTokenSilently(renew ? { cacheMode: 'off' } : undefined);
     }
@@ -663,6 +681,7 @@ class FlashcardApp {
         this.cardFormOpen = false; // Phones: the add/edit panel is showing
         this.cardFormError = null; // Message shown on the add/edit form, or null
         this.sheet = null;         // Phones: { kind: 'actions' | 'backup' | 'confirm', cardId }
+        this.accountSheet = null;  // Delete account: { state: 'ask' | 'deleting' | 'done', error, loginDeleted }
         this.pendingDelete = null; // { card, index }: deleted locally, sent to the API when the Undo message goes
         this.toast = null;         // { text, undo, onDone, timer }
 
@@ -3539,6 +3558,22 @@ class FlashcardApp {
             this.toggleAccountMenu(false);
             this.signOut();
         });
+        this.listen('delete-account-btn', 'click', () => {
+            this.toggleAccountMenu(false);
+            this.openDeleteAccount();
+        });
+        this.listen('account-sheet', 'click', (e) => {
+            const button = e.target && e.target.closest ? e.target.closest('[data-account-action]') : null;
+            if (!button) return;
+            const action = button.dataset.accountAction;
+            if (action === 'close') this.closeAccountSheet();
+            else if (action === 'export') this.exportCards();
+            else if (action === 'delete') this.deleteAccount();
+        });
+        this.listen('account-sheet', 'input', (e) => {
+            const confirm = document.getElementById('delete-account-confirm');
+            if (confirm && e.target.id === 'delete-account-word') confirm.disabled = e.target.value.trim().toLowerCase() !== 'delete';
+        });
         this.listen('account-menu-btn', 'click', () => this.toggleAccountMenu());
         this.listen('family-members-btn', 'click', () => {
             this.toggleAccountMenu(false);
@@ -3550,7 +3585,9 @@ class FlashcardApp {
             if (bar && bar.contains && !bar.contains(e.target)) this.toggleAccountMenu(false);
         });
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') this.toggleAccountMenu(false);
+            if (e.key !== 'Escape') return;
+            this.toggleAccountMenu(false);
+            this.closeAccountSheet();
         });
         this.listen('sync-retry-btn', 'click', () => (this.syncStatus.state === 'signin' ? this.signIn() : this.resyncAccount()));
 
@@ -3989,6 +4026,94 @@ class FlashcardApp {
         return this.auth.logout();
     }
 
+    // Delete account: asks first, and typing the word keeps a child from doing it by accident
+    openDeleteAccount() {
+        if (!this.account) return;
+        this.accountSheet = { state: 'ask', error: '' };
+        this.renderAccountSheet();
+        this.focusElement('delete-account-word');
+    }
+
+    closeAccountSheet() {
+        if (!this.accountSheet || this.accountSheet.state === 'deleting') return null;
+        const done = this.accountSheet.state === 'done';
+        this.accountSheet = null;
+        this.renderAccountSheet();
+        // The account is gone, so end the sign-in at Auth0 as well
+        return done ? this.auth.logout() : null;
+    }
+
+    async deleteAccount() {
+        if (!this.account || !this.accountSheet || this.accountSheet.state !== 'ask') return;
+        this.accountSheet = { state: 'deleting', error: '' };
+        this.renderAccountSheet();
+        // Settle whatever is still open first, so nothing is written once the account is gone
+        this.finishToast();
+        this.commitPendingDelete();
+        if (this.inSession) this.endSession();
+        let result;
+        try {
+            result = await this.storage.deleteAccount();
+        } catch (error) {
+            console.error('The account could not be deleted', error);
+            this.accountSheet = {
+                state: 'ask',
+                error: ApiClient.needsSignIn(error)
+                    ? 'Your sign-in has expired. Sign in again, then delete your account.'
+                    : 'Your account could not be deleted. Check your connection and try again.'
+            };
+            this.renderAccountSheet();
+            return;
+        }
+        this.account = null;
+        try {
+            await this.auth.forget();
+        } catch (error) {
+            console.error('The sign-in could not be cleared', error);
+        }
+        this.setSyncStatus({ state: 'local', pending: 0 });
+        this.useStorage(new LocalStorageAdapter());
+        this.accountSheet = { state: 'done', loginDeleted: Boolean(result && result.loginDeleted) };
+        this.renderAccountSheet();
+        this.focusElement('account-sheet-done');
+    }
+
+    renderAccountSheet() {
+        const sheet = document.getElementById('account-sheet');
+        const body = document.getElementById('account-sheet-body');
+        const title = document.getElementById('account-sheet-title');
+        if (!sheet || !body || !title) return;
+        const state = this.accountSheet;
+        sheet.hidden = !state;
+        if (!state) {
+            body.innerHTML = '';
+            return;
+        }
+        if (state.state === 'done') {
+            title.textContent = 'Account deleted';
+            const login = state.loginDeleted
+                ? ''
+                : '<p class="sheet-text">Your login could not be removed automatically. If you sign in with it again, a new, empty account starts.</p>';
+            const local = this.cards.length > 0
+                ? '<p class="sheet-text">Cards saved in this browser before you signed in are still here.</p>'
+                : '';
+            body.innerHTML = `<p class="sheet-text">Your cards, study history and family members have been deleted.</p>${login}${local}
+                <button type="button" id="account-sheet-done" class="btn btn-primary" data-account-action="close">Done</button>`;
+            return;
+        }
+        const busy = state.state === 'deleting';
+        const count = this.cards.length;
+        title.textContent = 'Delete your account?';
+        body.innerHTML = `<p class="sheet-text">This deletes ${this.escapeText(this.account ? this.account.name : 'your account')} on every device: ${count === 1 ? '1 card' : `all ${count} cards`}, everyone's study history and the family members list. It cannot be undone.</p>
+            <p class="sheet-text"><button type="button" class="link-btn inline-link" data-account-action="export"${busy ? ' disabled' : ''}>Download your cards first</button> if you might want them later.</p>
+            <label class="field"><span>Type <strong>delete</strong> to confirm</span><input type="text" id="delete-account-word" class="deck-name-input" autocomplete="off" autocapitalize="none" spellcheck="false"${busy ? ' disabled' : ''}></label>
+            <p class="form-error" role="alert"${state.error ? '' : ' hidden'}>${this.escapeText(state.error)}</p>
+            <div class="sheet-buttons">
+                <button type="button" class="btn btn-outline" data-account-action="close"${busy ? ' disabled' : ''}>Cancel</button>
+                <button type="button" id="delete-account-confirm" class="btn btn-danger-solid" data-account-action="delete" disabled>${busy ? 'Deleting…' : 'Delete account'}</button>
+            </div>`;
+    }
+
     // The account menu in the header. Opens and closes on the button; `open` forces a state.
     toggleAccountMenu(open) {
         const menu = document.getElementById('account-menu');
@@ -4020,6 +4145,7 @@ class FlashcardApp {
         setText('account-name', this.account ? this.account.name : 'Not signed in');
         show('sign-in-btn', !this.account);
         show('sign-out-btn', Boolean(this.account));
+        show('delete-account-btn', Boolean(this.account));
 
         const status = this.syncStatus || { state: 'local', pending: 0 };
         const waiting = status.pending > 0 ? ` (${status.pending} change${status.pending !== 1 ? 's' : ''} waiting)` : '';

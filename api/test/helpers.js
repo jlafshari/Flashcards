@@ -51,6 +51,7 @@ export class FakeRepo {
         this.preferences = new Map();
         this.people = new Map();
         this.users = new Map();
+        this.deletedAccounts = new Map();
         this.closed = 0;
     }
 
@@ -66,8 +67,21 @@ export class FakeRepo {
         };
         if (email) existing.email = email;
         if (name) existing.name = name;
+        existing.lastSeenAt = now.toISOString();
         this.users.set(sub, existing);
-        return { ...existing };
+        const { lastSeenAt, ...user } = existing;
+        return user;
+    }
+
+    async deleteAccount(sub, now = new Date()) {
+        for (const kind of ['cards', 'decks', 'sessions']) this[kind] = this[kind].filter(doc => doc.userId !== sub);
+        for (const kind of ['preferences', 'people', 'users']) this[kind].delete(sub);
+        this.deletedAccounts.set(sub, now);
+    }
+
+    async wasDeletedSince(sub, iat = 0) {
+        const deletedAt = this.deletedAccounts.get(sub);
+        return Boolean(deletedAt) && iat <= Math.floor(deletedAt.getTime() / 1000);
     }
 
     async markMigrated(sub, now = new Date()) {
@@ -216,6 +230,8 @@ export class FakeRepo {
 export const TOKENS = {
     alice: { sub: 'auth0|alice' },
     bob: { sub: 'google-oauth2|bob' },
+    carol: { sub: 'auth0|carol', iat: Date.parse('2026-11-03T11:00:00Z') / 1000 },
+    carolAgain: { sub: 'auth0|carol', iat: Date.parse('2026-11-03T13:00:00Z') / 1000 },
     nosub: { aud: 'x' }
 };
 
@@ -240,12 +256,20 @@ function inspector(repo) {
         return {
             cards: async () => repo.cards.map(c => ({ ...c })),
             sessions: async () => repo.sessions.map(s => ({ ...s })),
+            lastSeenAt: async sub => repo.users.get(sub)?.lastSeenAt,
+            countFor: async sub => [repo.cards, repo.decks, repo.sessions].flat().filter(doc => doc.userId === sub).length
+                + [repo.preferences, repo.people, repo.users].filter(map => map.has(sub)).length,
             closed: () => repo.closed
         };
     }
     const strip = docs => docs.map(({ _id, ...doc }) => doc);
     return {
         cards: async () => strip(await repo.cards.find({}).sort({ createdAt: 1, clientId: 1 }).toArray()),
+        lastSeenAt: async sub => (await repo.users.findOne({ _id: sub }))?.lastSeenAt,
+        countFor: async sub => (await Promise.all([
+            ...[repo.cards, repo.decks, repo.sessions].map(kind => kind.countDocuments({ userId: sub })),
+            ...[repo.preferences, repo.people, repo.users].map(kind => kind.countDocuments({ _id: sub }))
+        ])).reduce((sum, n) => sum + n, 0),
         sessions: async () => strip(await repo.sessions.find({}).sort({ date: 1, startedAt: 1 }).toArray()),
         closed: () => repo.closed
     };
@@ -263,6 +287,7 @@ export async function makeApp(overrides = {}) {
         openRepo: async () => repo,
         allowedOrigins: [ORIGIN],
         fetchUserInfo: overrides.fetchUserInfo ?? null,
+        deleteLogin: overrides.deleteLogin ?? null,
         now
     });
 
