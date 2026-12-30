@@ -414,6 +414,166 @@ await test('queued people changes: the latest list wins, but never across a rena
     assertEquals(adapter.queue[2].body.people.length, 4);
 });
 
+// Runs `fn` with console.error silenced, for tests of requests that fail
+async function quietly(fn) {
+    const originalError = console.error;
+    console.error = () => {};
+    try { return await fn(); } finally { console.error = originalError; }
+}
+
+const prefs = days => ({ studyDirection: 'front-back', activeCategories: null, shuffleEnabled: false, cardLimit: null, statsRangeDays: days });
+const manyCards = count => Array.from({ length: count }, (_, i) => ({ ...sampleCard, id: 1700000000000 + i, front: `Добро утро ${i}` }));
+const bytes = call => new TextEncoder().encode(JSON.stringify(call.body)).length;
+
+await test('a change made while preferences or people are being sent is not lost', async () => {
+    for (const save of ['savePreferences', 'savePeople']) {
+        localStorage.clear();
+        let answerFirst;
+        const first = new Promise(resolve => { answerFirst = resolve; });
+        let puts = 0;
+        const calls = mockFetch({ 'PUT *': async () => { if (++puts === 1) await first; return { status: 200, body: {} }; } });
+        const adapter = makeAdapter();
+        const values = save === 'savePeople' ? [['Maria'], ['Maria', 'Ivan']] : [prefs(7), prefs(30)];
+        adapter[save](values[0]);
+        await new Promise(resolve => setImmediate(resolve));
+        adapter.createCard(sampleCard, [sampleCard]);
+        const done = adapter[save](values[1]);
+        answerFirst();
+        assertEquals(await done, true);
+        assertEquals(calls.map(c => c.method), ['PUT', 'POST', 'PUT'], save);
+        assertEquals(calls[2].body, save === 'savePeople' ? { people: values[1] } : values[1], 'the newest value is sent last');
+    }
+});
+
+await test('long card lists are sent in parts the API accepts, and only the first part replaces', async () => {
+    localStorage.clear();
+    const calls = mockFetch();
+    const adapter = makeAdapter();
+    const cards = manyCards(5000);
+    await adapter.addCards(cards, cards);
+    assert(calls.length > 1, 'more than one request');
+    assert(calls.every(c => bytes(c) < 1000000), 'each under the 1 MB limit');
+    assertEquals(calls.flatMap(c => c.body.cards.map(card => card.clientId)), cards.map(c => c.id), 'every card once, in order');
+
+    calls.length = 0;
+    await adapter.replaceCards(cards);
+    assertEquals(calls.map(c => c.body.replace === true), calls.map((c, i) => i === 0));
+    assertEquals(calls.reduce((sum, c) => sum + c.body.cards.length, 0), 5000);
+
+    calls.length = 0;
+    await adapter.replaceCards([]);
+    assertEquals(calls.map(c => c.body), [{ cards: [], replace: true, allDecks: true }], 'an empty list still replaces');
+});
+
+await test('a first sign-in with thousands of cards uploads them in parts before migrating', async () => {
+    const cards = manyCards(5000);
+    const app = createApp([...cards, { ...sampleCard, id: 'bad' }]);
+    const calls = mockFetch({ 'GET /me': { status: 200, body: { migratedFromLocalAt: null } }, 'GET /bootstrap': { status: 200, body: { cards: [] } } });
+    app.auth = fakeAuth();
+    await app.startAccountSession();
+    const uploads = calls.filter(c => c.path === '/cards/bulk');
+    assertEquals(uploads.reduce((sum, c) => sum + c.body.cards.length, 0), 5000);
+    assert(calls.every(c => !c.body || bytes(c) < 1000000));
+    assertEquals(calls.map(c => c.path).slice(-2), ['/migrate', '/bootstrap'], 'migrating is recorded last');
+});
+
+await test('cards too long for an account stay in the browser, and the person is told', async () => {
+    const app = createApp([sampleCard, { ...sampleCard, id: 5, front: 'x'.repeat(501) }]);
+    const toasts = [];
+    app.showToast = text => toasts.push(text);
+    const calls = mockFetch({ 'GET /me': { status: 200, body: { migratedFromLocalAt: null } } });
+    app.auth = fakeAuth();
+    await app.startAccountSession();
+    assertEquals(calls.find(c => c.path === '/migrate').body.cards, [apiCard]);
+    assert(/^1 card is too long/.test(toasts[0]), toasts[0]);
+    assertEquals(JSON.parse(localStorage.getItem('flashcards')).length, 2, 'browser copy kept');
+});
+
+await test('a refused token is renewed once, and the change goes through', async () => {
+    localStorage.clear();
+    const renewals = [];
+    const api = new ApiClient('https://api.test', async renew => { renewals.push(renew); return renew ? 'new' : 'old'; });
+    const adapter = new ApiStorageAdapter(api, 'auth0|alice');
+    const calls = mockFetch({ 'POST /cards': c => (c.headers.Authorization === 'Bearer new' ? { status: 201, body: {} } : { status: 401, body: {} }) });
+    assertEquals(await adapter.createCard(sampleCard, [sampleCard]), true);
+    assertEquals(calls.length, 2);
+    assertEquals(renewals, [false, true]);
+});
+
+await test('an expired sign-in keeps the changes, asks for sign-in, and sends them afterwards', async () => {
+    const expired = Object.assign(new Error('Unknown or invalid refresh token.'), { error: 'invalid_grant' });
+    for (const how of ['token', '401']) {
+        const app = createApp([]);
+        let ended = false;
+        const answer = () => (ended && how === '401' ? { status: 401, body: { error: 'Invalid token' } } : { status: 200, body: {} });
+        mockFetch({
+            'GET /me': { status: 200, body: { migratedFromLocalAt: '2026-11-01T00:00:00.000Z' } },
+            'GET /bootstrap': { status: 200, body: { cards: [], preferences: {} } },
+            'POST *': answer,
+            'PUT *': answer
+        });
+        const auth = fakeAuth();
+        auth.getToken = async () => { if (ended && how === 'token') throw expired; return 'tok-123'; };
+        app.auth = auth;
+        await app.startAccountSession();
+        ended = true;
+        app.addCard('Да', 'Yes', 'Basics');
+        assertEquals(await app.storage.flush(), false, how);
+        assertEquals(app.storage.queue.map(op => op.kind), ['deck', 'card'], 'the card and its new deck are still waiting');
+        assertEquals(app.storage.retryTimer, null, 'no pointless retries');
+        assertEquals(app.syncStatus.state, 'signin');
+        assertEquals(mockDOM['sync-banner'].style.display, '');
+        assertEquals(mockDOM['sync-banner-text'].textContent, 'Sign-in expired');
+        assertEquals(mockDOM['sync-retry-btn'].textContent, 'Sign in');
+
+        ended = false;
+        assertEquals(await app.resyncAccount(), true);
+        assertEquals(app.storage.pendingCount, 0);
+        assertEquals(mockDOM['sync-banner'].style.display, 'none');
+    }
+});
+
+await test('opening the app with an expired sign-in asks for sign-in, but no network does not', async () => {
+    for (const [error, state] of [[Object.assign(new Error('gone'), { error: 'missing_refresh_token' }), 'signin'], [new TypeError('Failed to fetch'), 'offline']]) {
+        const app = createApp([]);
+        mockFetch();
+        app.auth = fakeAuth();
+        app.auth.getToken = async () => { throw error; };
+        await quietly(() => app.startAccountSession());
+        assertEquals(app.syncStatus.state, state);
+    }
+});
+
+await test('a change the API refuses is reported, unless it was already settled', async () => {
+    for (const [status, reported] of [[400, 1], [413, 1], [404, 0], [409, 0]]) {
+        localStorage.clear();
+        const rejected = [];
+        mockFetch({ 'POST /cards': { status, body: { error: 'no' } } });
+        const adapter = new ApiStorageAdapter(new ApiClient('https://api.test', async () => 't'), 'a', () => {}, e => rejected.push(e.message));
+        await quietly(() => adapter.createCard(sampleCard, [sampleCard]));
+        assertEquals(rejected.length, reported, `status ${status}`);
+    }
+});
+
+await test('card text that is too long is refused by the form, for new cards and edits', async () => {
+    const app = createApp([sampleCard]);
+    const fill = (front, back) => {
+        document.getElementById('bulgarian-input').value = front;
+        document.getElementById('english-input').value = back;
+        app.formTopic = 'Greetings';
+        app.newTopicOpen = false;
+    };
+    fill('x'.repeat(501), 'Hello');
+    assertEquals(app.saveCardForm(), null);
+    assert(/at most 500/.test(app.cardFormError), app.cardFormError);
+    app.startEditCard(sampleCard.id);
+    fill('Здравей', 'x'.repeat(501));
+    assertEquals(app.saveCardForm(), null);
+    assertEquals(app.cards, [sampleCard], 'nothing changed');
+    fill('Здравей', 'x'.repeat(500));
+    assert(app.saveCardForm(), '500 is fine');
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
 })();
