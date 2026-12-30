@@ -33,7 +33,8 @@ JSON. The caller is identified by the token's `sub`; every query is scoped to it
 | Method | Path | Body | Returns |
 |---|---|---|---|
 | GET | `/health` | | `{ok: true}` (no auth) |
-| GET | `/me` | | `{sub, email, name, createdAt, migratedFromLocalAt}`; creates the user on first call |
+| GET | `/me` | | `{sub, email, name, createdAt, migratedFromLocalAt}`; creates the user on first call and records the visit in `lastSeenAt` |
+| DELETE | `/me` | | `{deleted: true, loginDeleted}`; deletes everything the account holds, then its Auth0 login |
 | GET | `/bootstrap` | | `{cards, decks, studySessions, preferences, people}` for app start-up |
 | POST | `/cards` | `{clientId, front, back, deckId?, category?, createdAt?, buried?}` | 201 card; 409 if `clientId` exists |
 | PATCH | `/cards/:clientId` | any of `front, back, category, buried, deckId` | card; 404 if not the caller's |
@@ -66,6 +67,13 @@ also rename those cards' old `bulgarian`/`english` fields to `front`/`back` in t
 So that an older copy of the site keeps working, requests may still use `bulgarian`/`english`
 (and `bg-en`/`en-bg` as the study direction), and cards are returned with both sets of names.
 Once the old fields are renamed, rolling the API back would show those cards blank.
+
+Deleting an account: the data goes in one transaction, then the login is deleted through the Auth0
+Management API. `loginDeleted` is false when that is not set up (see "Before going public") or fails;
+the app then tells the person. The account's id is kept in `deletedAccounts` for 30 days so that a
+device still holding an older token cannot bring the account back; signing up again works at once.
+
+Active accounts: `lastSeenAt` on `users` is the last time the app was opened while signed in.
 
 Sessions older than 365 days are pruned on `/bootstrap`, matching the app's retention.
 
@@ -107,9 +115,34 @@ on first use.
    (any URI; it does not have to resolve), signing algorithm RS256. Under its settings enable
    **Allow Offline Access** so refresh tokens are issued for it.
 4. **Authentication → Database**: keep the default Username-Password-Authentication connection.
-   **Authentication → Social**: enable Google (Auth0 dev keys are fine for a hobby app).
+   **Authentication → Social**: enable Google. Auth0's shared developer keys are only for testing;
+   see "Before going public" below.
 5. Note the tenant **Domain** (like `dev-abc123.us.auth0.com`), the SPA **Client ID**, and the
    API **Identifier** (the audience).
+
+#### Before going public
+
+- **Deleting logins**: so that Delete account also removes the person's login, go to Applications →
+  Create Application → **Machine to Machine**, authorize it for the **Auth0 Management API** with only
+  the `delete:users` permission, and give its credentials to the Worker:
+
+  ```bash
+  npx wrangler secret put AUTH0_MGMT_CLIENT_ID
+  npx wrangler secret put AUTH0_MGMT_CLIENT_SECRET
+  ```
+- **Name and logo**: Settings → General: Friendly Name `Flashcards`, Logo URL
+  `https://jlafshari.github.io/Flashcards/favicon.svg`, a Support Email, and Environment Tag Production.
+- **Google keys**: in Google Cloud → Google Auth Platform, make an External app with only the basic
+  `openid`, `email` and `profile` scopes. Google requires homepage and privacy policy links for a public
+  app. Create a Web application client with:
+  - Authorized JavaScript origin: `https://<tenant domain>`
+  - Authorized redirect URI: `https://<tenant domain>/login/callback`
+
+  Put its Client ID and Secret in Auth0 under Authentication → Social → Google, then publish the
+  Google app. The secret lives only in Auth0; never commit it.
+- **Email**: Branding → Email Provider. The built-in provider is for testing: 10 emails a minute, from
+  `no-reply@auth0user.net`. Without a domain of your own, SMTP through a dedicated Gmail account works:
+  `smtp.gmail.com`, port 587, and an app password. Send a test email after saving.
 
 ### 3. Cloudflare Workers (free)
 

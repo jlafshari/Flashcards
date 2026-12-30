@@ -18,8 +18,13 @@ const COLLECTIONS = {
     sessions: 'studySessions',
     preferences: 'preferences',
     people: 'people',
-    users: 'users'
+    users: 'users',
+    deletedAccounts: 'deletedAccounts'
 };
+
+// How long a deleted account's id is kept to refuse sign-ins from before the deletion. Auth0 access
+// tokens cannot outlive this (30 days is its maximum for an API; the default is one day).
+const DELETED_ACCOUNT_SECONDS = 30 * 86400;
 
 // Indexes are idempotent to create; we do it at most once per isolate, off the request path
 let indexesEnsured = false;
@@ -222,6 +227,7 @@ export class MongoRepo {
         this.preferences = db.collection(COLLECTIONS.preferences);
         this.people = db.collection(COLLECTIONS.people);
         this.users = db.collection(COLLECTIONS.users);
+        this.deletedAccounts = db.collection(COLLECTIONS.deletedAccounts); // { _id: userId, deletedAt }
     }
 
     async close() {
@@ -234,7 +240,8 @@ export class MongoRepo {
             this.cards.createIndex({ userId: 1, createdAt: 1 }),
             this.decks.createIndex({ userId: 1, id: 1 }, { unique: true }),
             this.sessions.createIndex({ userId: 1, clientId: 1 }, { unique: true }),
-            this.sessions.createIndex({ userId: 1, date: 1 })
+            this.sessions.createIndex({ userId: 1, date: 1 }),
+            this.deletedAccounts.createIndex({ deletedAt: 1 }, { expireAfterSeconds: DELETED_ACCOUNT_SECONDS })
         ]);
     }
 
@@ -260,6 +267,31 @@ export class MongoRepo {
             { _id: sub, migratedFromLocalAt: null },
             { $set: { migratedFromLocalAt: now.toISOString() } }
         );
+    }
+
+    // Everything stored for the account goes at once, or nothing does
+    async deleteAccount(sub, now = new Date()) {
+        const session = this.client.startSession();
+        try {
+            await session.withTransaction(async () => {
+                for (const collection of [this.cards, this.decks, this.sessions]) {
+                    await collection.deleteMany({ userId: sub }, { session });
+                }
+                for (const collection of [this.preferences, this.people, this.users]) {
+                    await collection.deleteOne({ _id: sub }, { session });
+                }
+                await this.deletedAccounts.replaceOne({ _id: sub }, { _id: sub, deletedAt: now }, { upsert: true, session });
+            });
+        } finally {
+            await session.endSession();
+        }
+    }
+
+    // True for a token issued (`iat`, in seconds) before its account was deleted. Signing up again
+    // later gives a newer token, which is fine.
+    async wasDeletedSince(sub, iat = 0) {
+        const doc = await this.deletedAccounts.findOne({ _id: sub });
+        return Boolean(doc) && iat <= Math.floor(doc.deletedAt.getTime() / 1000);
     }
 
     // Cards

@@ -148,7 +148,8 @@ function fakeAuth(user = { sub: 'auth0|alice', email: 'alice@example.com' }) {
         async init() { return this.user; },
         async getToken() { return 'tok-123'; },
         login() { calls.login++; },
-        logout() { calls.logout++; this.user = null; }
+        logout() { calls.logout++; this.user = null; },
+        async forget() { calls.forget = (calls.forget || 0) + 1; this.user = null; }
     };
 }
 
@@ -552,6 +553,60 @@ await test('a change the API refuses is reported, unless it was already settled'
         const adapter = new ApiStorageAdapter(new ApiClient('https://api.test', async () => 't'), 'a', () => {}, e => rejected.push(e.message));
         await quietly(() => adapter.createCard(sampleCard, [sampleCard]));
         assertEquals(rejected.length, reported, `status ${status}`);
+    }
+});
+
+// A signed-in app with one card, ready to delete its account
+async function signedInApp(routes = {}) {
+    const app = createApp([]);
+    const calls = mockFetch({
+        'GET /me': { status: 200, body: { migratedFromLocalAt: '2026-11-01T00:00:00.000Z' } },
+        'GET /bootstrap': { status: 200, body: { cards: [apiCard], studySessions: [], preferences: {}, people: ['Maria'] } },
+        ...routes
+    });
+    app.auth = fakeAuth();
+    await app.startAccountSession();
+    calls.length = 0;
+    return { app, calls };
+}
+const accountKeys = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter(key => key.startsWith('account:'));
+
+await test('deleting the account clears this browser\'s copy and ends the sign-in', async () => {
+    const { app, calls } = await signedInApp({ 'DELETE /me': { status: 200, body: { deleted: true, loginDeleted: true } } });
+    await app.deleteAccount();
+    assertEquals(calls, [], 'nothing happens without the confirmation open');
+    app.openDeleteAccount();
+    assert(/cannot be undone/.test(mockDOM['account-sheet-body'].innerHTML));
+    app.deleteCardWithUndo(sampleCard.id); // still waiting on its Undo message
+    await app.deleteAccount();
+    assertEquals(calls[calls.length - 1].path, '/me', 'the deletion is the last request');
+    assertEquals(app.account, null);
+    assertEquals(app.storage.isRemote, false);
+    assertEquals(app.auth.calls.forget, 1);
+    assertEquals(accountKeys(), []);
+    assertEquals(app.accountSheet, { state: 'done', loginDeleted: true });
+    assert(!/could not be removed/.test(mockDOM['account-sheet-body'].innerHTML));
+    app.closeAccountSheet();
+    assertEquals(app.auth.calls.logout, 1);
+});
+
+await test('when the login could not be removed, the person is told', async () => {
+    const { app } = await signedInApp({ 'DELETE /me': { status: 200, body: { deleted: true, loginDeleted: false } } });
+    app.openDeleteAccount();
+    await app.deleteAccount();
+    assert(/login could not be removed/.test(mockDOM['account-sheet-body'].innerHTML));
+});
+
+await test('a deletion that fails leaves the account as it was', async () => {
+    for (const [answer, message] of [[new TypeError('Failed to fetch'), /Check your connection/], [{ status: 401, body: {} }, /sign-in has expired/]]) {
+        const { app } = await signedInApp({ 'DELETE /me': () => answer });
+        app.openDeleteAccount();
+        await quietly(() => app.deleteAccount());
+        assertEquals(app.accountSheet.state, 'ask');
+        assert(message.test(app.accountSheet.error), app.accountSheet.error);
+        assertEquals(app.cards.length, 1);
+        assertEquals(app.storage.isRemote, true);
+        assert(accountKeys().length > 0, 'cached copy kept');
     }
 });
 

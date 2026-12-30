@@ -70,9 +70,10 @@ async function loadState(repo, userId, now) {
  * @param {() => Promise<object>} deps.openRepo  returns a repository with the MongoRepo interface
  * @param {string[]} deps.allowedOrigins  browser origins allowed by CORS
  * @param {(token: string) => Promise<{email?, name?}>} [deps.fetchUserInfo]
+ * @param {(userId: string) => Promise<boolean>} [deps.deleteLogin]  removes the login from Auth0
  * @param {() => Date} [deps.now]
  */
-export function createApp({ verifyToken, openRepo, allowedOrigins = [], fetchUserInfo = null, now = () => new Date() }) {
+export function createApp({ verifyToken, openRepo, allowedOrigins = [], fetchUserInfo = null, deleteLogin = null, now = () => new Date() }) {
     const app = new Hono();
 
     app.onError((error, c) => {
@@ -107,6 +108,10 @@ export function createApp({ verifyToken, openRepo, allowedOrigins = [], fetchUse
         const repo = await openRepo();
         c.set('repo', repo);
         try {
+            // Another device's sign-in from before the account was deleted must not bring it back
+            if (await repo.wasDeletedSince(c.get('userId'), c.get('claims').iat)) {
+                return c.json({ error: 'This account was deleted' }, 401);
+            }
             await next();
         } finally {
             const closing = Promise.resolve(repo.close()).catch(error => console.error('repo.close failed', error));
@@ -116,15 +121,24 @@ export function createApp({ verifyToken, openRepo, allowedOrigins = [], fetchUse
         }
     });
 
+    // The app asks for this each time it opens, so it is also what keeps lastSeenAt current
     app.get('/me', async c => {
         const repo = c.get('repo');
         const userId = c.get('userId');
-        let user = await repo.getUser(userId);
-        if (!user || !user.email) {
-            const profile = fetchUserInfo ? await fetchUserInfo(c.get('token')) : {};
-            user = await repo.upsertUser(userId, profile, now());
+        let user = await repo.upsertUser(userId, {}, now());
+        if (!user.email && fetchUserInfo) {
+            const profile = await fetchUserInfo(c.get('token'));
+            if (profile.email || profile.name) user = await repo.upsertUser(userId, profile, now());
         }
         return c.json(user);
+    });
+
+    // Deletes everything the account holds, then its Auth0 login. `loginDeleted: false` means the
+    // data is gone but the login is still there.
+    app.delete('/me', async c => {
+        const userId = c.get('userId');
+        await c.get('repo').deleteAccount(userId, now());
+        return c.json({ deleted: true, loginDeleted: deleteLogin ? await deleteLogin(userId) : false });
     });
 
     app.get('/bootstrap', async c => {

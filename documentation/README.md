@@ -189,6 +189,8 @@ When signed in:
   browser and are sent after signing in again.
 - Each side of a card can have at most 500 characters and a topic 100. The form says when text is too
   long, and importing a file leaves out such cards and says how many.
+- "Delete account…" in the account menu permanently deletes the account's cards, study history, family
+  members and login. Cards saved in the browser before signing in are left alone.
 - Signing out keeps the account data on the server and leaves the browser-only (Guest) deck as it was.
 
 ## Future Enhancements

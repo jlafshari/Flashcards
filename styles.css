@@ -939,6 +939,10 @@ h1, h2, h3 {
     cursor: pointer;
 }
 
+.account-menu-item.danger {
+    color: var(--danger);
+}
+
 .account-menu-item:hover {
     background: var(--surface-muted);
 }
@@ -2573,6 +2577,13 @@ body.tab-manage .container {
 .btn-danger-solid {
     background: var(--danger);
     color: #fff;
+}
+
+.btn-danger-solid:disabled,
+.btn-danger-solid:disabled:hover {
+    background: var(--danger);
+    opacity: 0.45;
+    cursor: not-allowed;
 }
 
 .btn-danger-solid:hover {
