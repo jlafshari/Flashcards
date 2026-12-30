@@ -92,7 +92,7 @@ const elementIds = [
     'stats-range-7', 'stats-range-30', 'new-user-form', 'new-user-input',
     'new-user-save', 'new-user-cancel', 'local-user-controls', 'stats-user-filter',
     'account-bar', 'account-name', 'sync-status', 'sign-in-btn', 'sign-out-btn',
-    'sync-banner', 'sync-retry-btn',
+    'sync-banner', 'sync-banner-text', 'sync-retry-btn',
     // Progress
     'progress-content', 'stats-user-chips', 'stats-streak-text', 'stats-streak-days', 'stats-streak-dots',
     'stats-start-btn',

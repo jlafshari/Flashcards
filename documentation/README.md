@@ -185,6 +185,10 @@ When signed in:
   saved in the account. The first sign-in uploads whatever this browser already had.
 - Changes are saved to the account as you make them. If the server cannot be reached they
   wait in this browser and are sent when the connection returns.
+- If the sign-in expires, the header says so and offers Sign in. Changes made meanwhile wait in the
+  browser and are sent after signing in again.
+- Each side of a card can have at most 500 characters and a topic 100. The form says when text is too
+  long, and importing a file leaves out such cards and says how many.
 - Signing out keeps the account data on the server and leaves the browser-only (Guest) deck as it was.
 
 ## Future Enhancements

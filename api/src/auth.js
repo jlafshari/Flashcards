@@ -1,7 +1,22 @@
 // Bearer-token authentication against Auth0. Access tokens are RS256 JWTs signed by the
 // tenant; we verify them with the tenant's public JWKS and accept only tokens issued for
 // this API's audience. The caller's identity everywhere in the API is the token's `sub`.
-import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
+
+// The signing keys could not be loaded, so the token was never checked: our trouble, not the caller's
+export class VerifierUnavailableError extends Error {
+    constructor(cause) {
+        super('Sign-in could not be checked', { cause });
+        this.name = 'VerifierUnavailableError';
+    }
+}
+
+// jose uses these codes when fetching the keys fails, and a plain error when the network does
+const KEY_FETCH_ERRORS = ['ERR_JOSE_GENERIC', 'ERR_JWKS_TIMEOUT', 'ERR_JWKS_INVALID'];
+
+function isKeyFetchError(error) {
+    return !(error instanceof errors.JOSEError) || KEY_FETCH_ERRORS.includes(error.code);
+}
 
 // Returns verifyToken(token) -> claims. The JWKS is cached by jose between calls.
 export function createTokenVerifier({ domain, audience }) {
@@ -11,8 +26,12 @@ export function createTokenVerifier({ domain, audience }) {
     const issuer = `https://${domain}/`;
     const jwks = createRemoteJWKSet(new URL(`${issuer}.well-known/jwks.json`));
     return async function verifyToken(token) {
-        const { payload } = await jwtVerify(token, jwks, { issuer, audience, algorithms: ['RS256'] });
-        return payload;
+        try {
+            const { payload } = await jwtVerify(token, jwks, { issuer, audience, algorithms: ['RS256'] });
+            return payload;
+        } catch (error) {
+            throw isKeyFetchError(error) ? new VerifierUnavailableError(error) : error;
+        }
     };
 }
 
@@ -49,6 +68,11 @@ export function bearerAuth(verifyToken) {
         try {
             claims = await verifyToken(match[1]);
         } catch (error) {
+            // 503 makes the browser keep its changes and try again; 401 asks the person to sign in
+            if (error instanceof VerifierUnavailableError) {
+                console.error('signing keys unavailable', error.cause);
+                return c.json({ error: error.message }, 503);
+            }
             return c.json({ error: 'Invalid token' }, 401);
         }
         if (!claims || typeof claims.sub !== 'string' || claims.sub === '') {

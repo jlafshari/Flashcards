@@ -14,7 +14,21 @@ const ACCOUNT_CACHE_PREFIX = 'account:'; // localStorage keys for a signed-in ac
 const PENDING_OPS_KEY = 'pendingOps';    // Changes not yet accepted by the API
 const RETRY_BASE_MS = 5000;
 const RETRY_MAX_MS = 60000;
+const MAX_REQUEST_BYTES = 400000;        // Longer card lists are sent in parts; the API refuses bodies over 1 MB
 const TOAST_MS = 5000;                  // How long a message such as "Card deleted · Undo" stays up
+
+// The API refuses anything longer, so nothing longer is accepted here
+const MAX_TEXT_LENGTH = 500;     // Each side of a card
+const MAX_CATEGORY_LENGTH = 100; // A topic
+const MAX_NAME_LENGTH = 100;     // A deck
+
+// Why a card's text is too long to save, or '' when it fits
+function tooLongMessage(front, back, category = '') {
+    if (front.trim().length > MAX_TEXT_LENGTH || back.trim().length > MAX_TEXT_LENGTH) {
+        return `Each side of a card can have at most ${MAX_TEXT_LENGTH} characters.`;
+    }
+    return category.trim().length > MAX_CATEGORY_LENGTH ? `A topic can have at most ${MAX_CATEGORY_LENGTH} characters.` : '';
+}
 
 // Cards saved before decks existed belong to this deck
 const DEFAULT_DECK_ID = 'bulgarian';
@@ -173,6 +187,10 @@ class LocalStorageAdapter {
     }
 }
 
+// What Auth0 answers when only signing in again will help (an expired or revoked refresh token)
+const SIGN_IN_AGAIN_ERRORS = ['invalid_grant', 'missing_refresh_token', 'login_required', 'consent_required',
+    'interaction_required', 'mfa_required'];
+
 // Thin fetch wrapper for the Flashcards API: adds the bearer token, parses JSON, and turns
 // non-2xx responses into errors carrying `status`. Network failures have no status.
 class ApiClient {
@@ -181,8 +199,19 @@ class ApiClient {
         this.getToken = getToken;
     }
 
+    // A refused token is renewed and the request tried once more before anyone is asked to sign in
     async request(method, path, body) {
-        const token = await this.getToken();
+        try {
+            return await this.send(method, path, body);
+        } catch (error) {
+            if (error.status !== 401) throw error;
+            return this.send(method, path, body, true);
+        }
+    }
+
+    // `renew` asks for a new token instead of the saved one
+    async send(method, path, body, renew = false) {
+        const token = await this.getToken(renew);
         const headers = { Authorization: `Bearer ${token}` };
         const init = { method, headers };
         if (body !== undefined) {
@@ -207,8 +236,35 @@ class ApiClient {
 
     // Server-side or network trouble is worth retrying; a 4xx means the request itself is wrong
     static isTransient(error) {
-        return !error || !error.status || error.status >= 500 || error.status === 429;
+        return !error || !error.status || error.status >= 500 || error.status === 429 || error.status === 408;
     }
+
+    // The sign-in has ended: trying again cannot work until the person signs in
+    static needsSignIn(error) {
+        return Boolean(error) && (error.status === 401 || SIGN_IN_AGAIN_ERRORS.includes(error.error));
+    }
+
+    // The change no longer applies: its target is gone, or it already arrived. Nothing was lost.
+    static isAlreadySettled(error) {
+        return error.status === 404 || error.status === 409;
+    }
+}
+
+// Splits cards, already in the API's shape, into lists small enough for one request each
+function cardBatches(cards) {
+    const encoder = new TextEncoder();
+    const batches = [[]];
+    let size = 0;
+    cards.forEach(card => {
+        const bytes = encoder.encode(JSON.stringify(card)).length + 1;
+        if (size > 0 && size + bytes > MAX_REQUEST_BYTES) {
+            batches.push([]);
+            size = 0;
+        }
+        batches[batches.length - 1].push(card);
+        size += bytes;
+    });
+    return batches;
 }
 
 // Cards and sessions as the API represents them
@@ -261,10 +317,13 @@ function fromApiSession(session) {
 // to the API. Changes the API has not accepted yet wait in a persisted queue and are replayed
 // in order, so a dropped connection never loses an edit.
 class ApiStorageAdapter extends LocalStorageAdapter {
-    constructor(api, accountId, onStatus = () => {}) {
+    // `onRejected(error)` hears about a change the API refused, which is then lost
+    constructor(api, accountId, onStatus = () => {}, onRejected = () => {}) {
         super(`${ACCOUNT_CACHE_PREFIX}${accountId}:`);
         this.api = api;
         this.onStatus = onStatus;
+        this.onRejected = onRejected;
+        this.sending = null; // The change being sent now. It stays first in the queue until it is answered.
         this.queue = this.loadQueue();
         this.flushing = null;
         this.retryTimer = null;
@@ -312,20 +371,24 @@ class ApiStorageAdapter extends LocalStorageAdapter {
         }
     }
 
-    enqueue(op) {
+    enqueue(...ops) {
+        ops.forEach(op => this.addToQueue(op));
+        this.saveQueue();
+        return this.flush();
+    }
+
+    addToQueue(op) {
         // Only the latest preferences matter, so an unsent one is replaced rather than queued twice
         if (op.kind === 'preferences') {
-            this.queue = this.queue.filter(queued => queued.kind !== 'preferences');
+            this.queue = this.queue.filter(queued => queued === this.sending || queued.kind !== 'preferences');
         }
         // The same goes for the people list, but never across a queued rename: the rename needs
         // the list as it was before it
         if (op.kind === 'people') {
             const lastRename = this.queue.map(queued => queued.kind).lastIndexOf('rename');
-            this.queue = this.queue.filter((queued, index) => queued.kind !== 'people' || index < lastRename);
+            this.queue = this.queue.filter((queued, index) => queued === this.sending || queued.kind !== 'people' || index < lastRename);
         }
         this.queue.push(op);
-        this.saveQueue();
-        return this.flush();
     }
 
     createCard(card, cards) {
@@ -347,7 +410,11 @@ class ApiStorageAdapter extends LocalStorageAdapter {
         super.saveCards(cards);
         const sent = deckId === null ? cards : cards.filter(card => card.deckId === deckId);
         const scope = deckId === null ? { allDecks: true } : { deckId };
-        return this.enqueue({ kind: 'cards', method: 'POST', path: '/cards/bulk', body: { cards: sent.map(toApiCard), replace: true, ...scope } });
+        // The first part replaces the old cards and the rest are added to it
+        return this.enqueue(...cardBatches(sent.map(toApiCard)).map((batch, index) => ({
+            kind: 'cards', method: 'POST', path: '/cards/bulk',
+            body: index === 0 ? { cards: batch, replace: true, ...scope } : { cards: batch }
+        })));
     }
 
     saveDeck(deck, decks) {
@@ -366,7 +433,8 @@ class ApiStorageAdapter extends LocalStorageAdapter {
     addCards(newCards, cards) {
         super.saveCards(cards);
         if (newCards.length === 0) return Promise.resolve(true);
-        return this.enqueue({ kind: 'cards', method: 'POST', path: '/cards/bulk', body: { cards: newCards.map(toApiCard) } });
+        return this.enqueue(...cardBatches(newCards.map(toApiCard)).map(batch => (
+            { kind: 'cards', method: 'POST', path: '/cards/bulk', body: { cards: batch } })));
     }
 
     appendSession(session, sessions) {
@@ -411,9 +479,15 @@ class ApiStorageAdapter extends LocalStorageAdapter {
         this.onStatus({ state: 'syncing', pending: this.queue.length });
         while (this.queue.length > 0) {
             const op = this.queue[0];
+            this.sending = op;
             try {
                 await this.api.request(op.method, op.path, op.body);
             } catch (error) {
+                this.sending = null;
+                if (ApiClient.needsSignIn(error)) {
+                    this.onStatus({ state: 'signin', pending: this.queue.length, error });
+                    return false;
+                }
                 if (ApiClient.isTransient(error)) {
                     this.scheduleRetry();
                     this.onStatus({ state: 'offline', pending: this.queue.length, error });
@@ -422,8 +496,10 @@ class ApiStorageAdapter extends LocalStorageAdapter {
                 // The server will never accept this change (for example the card was already
                 // deleted on another device); drop it so the changes behind it can go through
                 console.error('Change rejected by the server; skipping it', op, error);
+                if (!ApiClient.isAlreadySettled(error)) this.onRejected(error);
             }
-            this.queue.shift();
+            this.sending = null;
+            this.queue = this.queue.filter(queued => queued !== op);
             this.saveQueue();
         }
         this.retryDelay = 0;
@@ -444,8 +520,15 @@ class ApiStorageAdapter extends LocalStorageAdapter {
         return this.api.request('GET', '/bootstrap');
     }
 
-    migrate(payload) {
-        return this.api.request('POST', '/migrate', payload);
+    // Safe to repeat. Too many cards for one request go first in parts, so the account only counts
+    // as migrated, which /migrate records, once they have all arrived.
+    async migrate(payload) {
+        if (cardBatches(payload.cards).length === 1) return this.api.request('POST', '/migrate', payload);
+        // Unlike /migrate, /cards/bulk refuses a whole list for one bad card
+        const usable = card => Number.isSafeInteger(card.clientId) && card.clientId > 0 &&
+            [card.front, card.back].every(side => typeof side === 'string' && side.trim());
+        for (const batch of cardBatches(payload.cards.filter(usable))) await this.api.request('POST', '/cards/bulk', { cards: batch });
+        return this.api.request('POST', '/migrate', { ...payload, cards: [] });
     }
 }
 
@@ -519,8 +602,8 @@ class AccountAuth {
         return this.client.logout({ logoutParams: { returnTo: this.redirectUri() } });
     }
 
-    getToken() {
-        return this.client.getTokenSilently();
+    getToken(renew = false) {
+        return this.client.getTokenSilently(renew ? { cacheMode: 'off' } : undefined);
     }
 }
 
@@ -694,8 +777,10 @@ class FlashcardApp {
     // A deck name that no other deck has: "Math", then "Math 2"
     freeDeckName(name) {
         const taken = new Set(this.decks.map(deck => deck.name.toLowerCase()));
-        let candidate = name;
-        for (let n = 2; taken.has(candidate.toLowerCase()); n++) candidate = `${name} ${n}`;
+        let candidate = name.slice(0, MAX_NAME_LENGTH);
+        for (let n = 2; taken.has(candidate.toLowerCase()); n++) {
+            candidate = `${name.slice(0, MAX_NAME_LENGTH - ` ${n}`.length)} ${n}`;
+        }
         return candidate;
     }
 
@@ -1541,6 +1626,13 @@ class FlashcardApp {
                 : `Fill in both the ${sides.front.name} and the ${sides.back.name}.`;
             this.updateCardForm();
             this.focusElement(bulgarian ? 'english-input' : 'bulgarian-input');
+            return null;
+        }
+
+        const tooLong = tooLongMessage(bulgarian, english, category);
+        if (tooLong) {
+            this.cardFormError = tooLong;
+            this.updateCardForm();
             return null;
         }
 
@@ -3241,6 +3333,7 @@ class FlashcardApp {
                 }
 
                 let skippedCount = 0;
+                let tooLongCount = 0;
                 const entries = []; // { front, back, category, deckName }
 
                 for (const row of rows) {
@@ -3251,10 +3344,14 @@ class FlashcardApp {
                     const front = named ? row[0] : row[1];
                     const back = named ? row[1] : row[0];
                     const category = row.length >= 3 ? row[2] : ''; // Parse third column as category
-                    const deckName = named ? (row[3] || '') : '';
+                    const deckName = named ? (row[3] || '').slice(0, MAX_NAME_LENGTH).trim() : '';
 
                     if (!this.validateCardData(back, front, category)) {
                         continue; // Skip invalid cards
+                    }
+                    if (tooLongMessage(front, back, category)) {
+                        tooLongCount++;
+                        continue;
                     }
 
                     const deck = this.findImportDeck(deckName);
@@ -3267,8 +3364,11 @@ class FlashcardApp {
                 }
 
                 // A file with nothing usable never wipes the cards you have
+                const tooLongNote = tooLongCount > 0 ? `${tooLongCount} left out for being too long` : '';
                 if (entries.length === 0) {
-                    this.showToast(skippedCount > 0
+                    this.showToast(tooLongCount > 0
+                        ? `No cards added: ${tooLongNote}`
+                        : skippedCount > 0
                         ? `No new cards: all ${skippedCount} are already in your list`
                         : 'No cards found. Each line needs both sides of the card.');
                     return;
@@ -3304,6 +3404,7 @@ class FlashcardApp {
                 if (skippedCount > 0) {
                     message += ` (${skippedCount} already there)`;
                 }
+                if (tooLongNote) message += `. ${tooLongNote}.`;
                 this.showToast(message);
 
             } catch (error) {
@@ -3451,7 +3552,7 @@ class FlashcardApp {
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') this.toggleAccountMenu(false);
         });
-        this.listen('sync-retry-btn', 'click', () => this.resyncAccount());
+        this.listen('sync-retry-btn', 'click', () => (this.syncStatus.state === 'signin' ? this.signIn() : this.resyncAccount()));
 
         // Progress tab controls
         const range7Btn = document.getElementById('stats-range-7');
@@ -3727,7 +3828,8 @@ class FlashcardApp {
         }
 
         const api = new ApiClient(this.auth.config.API_BASE, () => this.auth.getToken());
-        const storage = new ApiStorageAdapter(api, this.auth.accountId, status => this.setSyncStatus(status));
+        const storage = new ApiStorageAdapter(api, this.auth.accountId, status => this.setSyncStatus(status),
+            error => this.showToast(`A change could not be saved to your account: ${error.message}`));
         this.account = { id: this.auth.accountId, name: this.auth.displayName };
         // Show the cached copy of this account's data right away, then refresh it from the API
         this.useStorage(storage);
@@ -3777,7 +3879,8 @@ class FlashcardApp {
             return true;
         } catch (error) {
             console.error('Could not sync with the account', error);
-            this.setSyncStatus({ state: 'offline', pending: this.storage.pendingCount, error });
+            const state = ApiClient.needsSignIn(error) ? 'signin' : 'offline';
+            this.setSyncStatus({ state, pending: this.storage.pendingCount, error });
             return false;
         }
     }
@@ -3810,9 +3913,17 @@ class FlashcardApp {
             statsRangeDays: parseInt(guest.getItem('statsRangeDays')) === 30 ? 30 : 7
         };
 
+        // Older versions let a card be longer than an account accepts. It stays in this browser's own copy.
+        const fitting = cards.filter(card => !tooLongMessage(
+            String(card.front ?? card.bulgarian), String(card.back ?? card.english), String(card.category || '')));
+        const left = cards.length - fitting.length;
+        if (left > 0) {
+            this.showToast(`${left} card${left === 1 ? ' is' : 's are'} too long to save to your account. You can still see ${left === 1 ? 'it' : 'them'} here when signed out.`);
+        }
+
         return this.storage.migrate({
             decks: parseList(guest.getItem('decks')),
-            cards: cards.map(toApiCard),
+            cards: fitting.map(toApiCard),
             studySessions: sessions.map(toApiSession),
             people,
             preferences
@@ -3921,6 +4032,7 @@ class FlashcardApp {
             connecting: 'Connecting…',
             syncing: 'Syncing…',
             synced: 'Saved to your account',
+            signin: `Your sign-in has expired. Sign in again to save${waiting}`,
             offline: serverError || (status.pending > 0
                 ? `Offline: ${status.pending} change${status.pending !== 1 ? 's' : ''} waiting`
                 : 'Offline: showing your last synced copy')
@@ -3928,7 +4040,7 @@ class FlashcardApp {
         setText('sync-status', messages[status.state] || '');
         const statusElement = document.getElementById('sync-status');
         if (statusElement && statusElement.classList) {
-            statusElement.classList.toggle('offline', status.state === 'offline');
+            statusElement.classList.toggle('offline', status.state === 'offline' || status.state === 'signin');
         }
         if (statusElement && statusElement.dataset) {
             statusElement.dataset.state = status.state;
@@ -3940,6 +4052,7 @@ class FlashcardApp {
             connecting: 'Connecting…',
             syncing: 'Saving…',
             synced: 'All changes saved',
+            signin: 'Sign-in expired',
             offline: 'Offline'
         };
         setText('header-saved', headerLabels[status.state] || '');
@@ -3947,7 +4060,16 @@ class FlashcardApp {
         if (headerSaved && headerSaved.dataset) headerSaved.dataset.state = status.state;
         if (bar.dataset) bar.dataset.sync = status.state;
         // Pending changes are normal while a sync is in flight; only warn once one has failed
-        show('sync-banner', status.state === 'offline');
+        const expired = status.state === 'signin';
+        show('sync-banner', status.state === 'offline' || expired);
+        setText('sync-banner-text', expired ? 'Sign-in expired' : "Can't connect");
+        setText('sync-retry-btn', expired ? 'Sign in' : 'Retry');
+        const banner = document.getElementById('sync-banner');
+        if (banner) {
+            banner.title = expired
+                ? 'Your changes are kept in this browser and will be sent once you sign in again.'
+                : 'Could not reach your account. Your changes are kept in this browser and will be sent when the connection is back.';
+        }
     }
 
     setDirection(direction) {

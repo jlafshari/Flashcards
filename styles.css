@@ -857,6 +857,7 @@ h1, h2, h3 {
 .account-bar[data-sync="synced"] .sync-dot { background: var(--saved-dot); }
 .account-bar[data-sync="connecting"] .sync-dot,
 .account-bar[data-sync="syncing"] .sync-dot { background: #D97706; }
+.account-bar[data-sync="signin"] .sync-dot,
 .account-bar[data-sync="offline"] .sync-dot { background: var(--danger); }
 
 .account-menu {
@@ -917,6 +918,7 @@ h1, h2, h3 {
     color: var(--saved);
 }
 
+.sync-status[data-state="signin"],
 .sync-status[data-state="offline"],
 .sync-status.offline {
     color: var(--danger);

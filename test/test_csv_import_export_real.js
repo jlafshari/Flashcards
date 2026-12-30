@@ -143,6 +143,16 @@ test('importCards: same text in a different category is not a duplicate', () => 
     assertEquals(app.cards.length, 2);
 });
 
+test('importCards: leaves out cards that are too long and says how many', () => {
+    const app = createApp([]);
+    toasts.length = 0;
+    importCsv(app, `Hello,Здравей,Greetings\n${'x'.repeat(501)},Да,Basics\nNo,Не,${'t'.repeat(101)}`);
+    assertEquals(app.cards.map(card => card.back), ['Hello']);
+    assertEquals(toasts, ['Added 1 card from the file. 2 left out for being too long.']);
+    importCsv(app, `${'x'.repeat(501)},Да,Basics`);
+    assertEquals(toasts[0], 'No cards added: 1 left out for being too long');
+});
+
 test('importCards: replace discards existing cards', () => {
     const app = createApp();
     app.addCard('Старо', 'Old', '');

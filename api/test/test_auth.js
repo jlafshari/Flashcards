@@ -78,4 +78,36 @@ await test('unknown routes return JSON 404', async () => {
     assertEquals(res.json, { error: 'Not found' });
 });
 
+await test('unreachable signing keys answer 503 so the browser keeps the change; bad tokens 401', async () => {
+    const { bearerAuth, createTokenVerifier } = await import('../src/auth.js');
+    const { SignJWT, generateKeyPair, exportJWK } = await import('jose');
+    const { Hono } = await import('hono');
+    const { privateKey, publicKey } = await generateKeyPair('RS256');
+    const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256' };
+    const sign = expires => new SignJWT({ sub: 'alice' }).setProtectedHeader({ alg: 'RS256', kid: 'k1' })
+        .setIssuer('https://t.test/').setAudience('api').setExpirationTime(expires).sign(privateKey);
+    const originalFetch = globalThis.fetch;
+    const originalError = console.error;
+    console.error = () => {};
+    const status = async (token, keys) => {
+        globalThis.fetch = keys;
+        const app = new Hono();
+        app.use('*', bearerAuth(createTokenVerifier({ domain: 't.test', audience: 'api' })));
+        app.get('/', c => c.text('ok'));
+        return (await app.request('/', { headers: { Authorization: `Bearer ${token}` } })).status;
+    };
+    const keysUp = async () => Response.json({ keys: [jwk] });
+    try {
+        const good = await sign('1h');
+        assertEquals(await status(good, keysUp), 200);
+        assertEquals(await status(good, async () => { throw new TypeError('fetch failed'); }), 503);
+        assertEquals(await status(good, async () => new Response('busy', { status: 500 })), 503);
+        assertEquals(await status(await sign(1000), keysUp), 401, 'expired');
+        assertEquals(await status('rubbish', keysUp), 401);
+    } finally {
+        globalThis.fetch = originalFetch;
+        console.error = originalError;
+    }
+});
+
 await finish();
